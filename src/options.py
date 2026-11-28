@@ -35,7 +35,7 @@ def schema(base: Settings) -> list[Setting]:
         Setting("model", "Whisper model", "text", base.model, blank=False, restart=True,
                 help="Slower models are more accurate. " + _TUNED),
         Setting("engine", "Speech engine", "text", base.engine, blank=False,
-                help="whisper or moonshine: which model-service slot transcribes (anything else counts as whisper). Moonshine is English only and has no word timestamps. Changing it applies to the next call; cached transcripts are kept per engine."),
+                help="Comma-separated priority, for example moonshine,whisper. Omitted models follow in default order; unknown names and duplicates are ignored. Requests can choose one model. Moonshine is English only and has no word timestamps."),
         Setting("max_seconds", "Longest audio (seconds)", "int", base.max_seconds, minimum=1, maximum=3600,
                 help="Live dictation is capped at 150 s. " + _TUNED),
         Setting("timeout_s", "Transcription time limit (seconds)", "int", base.timeout_s, minimum=1, maximum=600,

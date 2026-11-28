@@ -8,7 +8,7 @@ from pathlib import Path
 
 from src.config import Settings
 from src.contract import SegmentOut, TranscribeResult
-from src.engine import PCM_BYTES_PER_SECOND, Cleaner, Cleanup, SttEngine
+from src.engine import PCM_BYTES_PER_SECOND, Cleaner, Cleanup, RoutedEngine, Segment, SttEngine, Transcript
 from src.errors import AudioRejected, EngineFailed, FileNotFound, IdentityRequired
 from src.store import AudioStore, StoredAudio
 
@@ -57,7 +57,7 @@ class ScribeService:
         name_for = getattr(self._engine, "name_for", None)
         return name_for(voice_gate) if name_for else self._engine.model_name
 
-    async def infer(self, pcm: bytes, voice_gate: bool | None = None):
+    async def infer(self, pcm: bytes, voice_gate: bool | None = None, model: str | None = None, cache=None):
         # The task owns the slot until the worker really finishes. Cancelling a
         # to_thread await cannot stop Whisper and must never free its slot early.
         started = False
@@ -65,7 +65,8 @@ class ScribeService:
             nonlocal started
             async with self._slots:
                 started = True
-                # Fake engines and older ones take no flag: only pass it when the caller chose.
+                if isinstance(self._engine, RoutedEngine):
+                    return await self._engine.transcribe(pcm, voice_gate=voice_gate, model=model, cache=cache)
                 return await (self._engine.transcribe(pcm) if voice_gate is None else self._engine.transcribe(pcm, voice_gate=voice_gate))
 
         task = asyncio.create_task(run())
@@ -81,15 +82,19 @@ class ScribeService:
             # Cancel only queued work; running work keeps its slot.
             if not started:
                 task.cancel()
-            raise EngineFailed("Transcription took too long. Try a shorter file.") from error
+            raise EngineFailed(f"Speech model {model} timed out." if model else "Transcription took too long. Try a shorter file.") from error
         except asyncio.CancelledError:
             if not started:
                 task.cancel()
             raise
-        except Exception as error:
+        except EngineFailed as error:
+            if model:
+                raise EngineFailed(f"Speech model {model} failed. Try again.") from error
             raise EngineFailed("Transcription failed. Try again.") from error
+        except Exception as error:
+            raise EngineFailed(f"Speech model {model} failed. Try again." if model else "Transcription failed. Try again.") from error
 
-    async def partial(self, owner: str, data: bytes, voice_gate: bool | None = None) -> tuple[str, float]:
+    async def partial(self, owner: str, data: bytes, voice_gate: bool | None = None, model: str | None = None) -> tuple[str, float, str]:
         key = object()
         try:
             await self.reserve(key, owner, len(data))
@@ -98,8 +103,8 @@ class ScribeService:
             duration = len(pcm) / PCM_BYTES_PER_SECOND
             if duration > min(150, self._settings.max_seconds):
                 raise AudioRejected("That audio is too long.")
-            result = await self.infer(pcm, voice_gate)
-            return result.text, duration
+            result = await self.infer(pcm, voice_gate, model)
+            return result.text, duration, result.model or self._engine.model_name
         finally:
             self.unreserve(key)
 
@@ -137,7 +142,7 @@ class ScribeService:
             await asyncio.to_thread(path.unlink, missing_ok=True)
 
     async def transcribe(self, owner: str, file_id: str, timestamps: bool, cleanup: Cleanup | None = None,
-                         voice_gate: bool | None = None) -> TranscribeResult:
+                         voice_gate: bool | None = None, model: str | None = None) -> TranscribeResult:
         if not owner:
             raise IdentityRequired("Scribe needs to know who is asking.")
         key = (owner, file_id)
@@ -147,10 +152,13 @@ class ScribeService:
                 stored = await asyncio.to_thread(self._store.get, owner, file_id)
                 if stored is None:
                     raise FileNotFound("That audio file expired or does not exist. Attach it again.")
-                payload = await asyncio.to_thread(self._store.get_transcript, owner, file_id, self._name(voice_gate))
-                cached = payload is not None
-                if payload is None:
-                    payload = await self._run(owner, stored, voice_gate)
+                if isinstance(self._engine, RoutedEngine):
+                    payload, cached = await self._run(owner, stored, voice_gate, model)
+                else:
+                    payload = await asyncio.to_thread(self._store.get_transcript, owner, file_id, self._name(voice_gate))
+                    cached = payload is not None
+                    if payload is None:
+                        payload, _ = await self._run(owner, stored, voice_gate, model)
         finally:
             if not lock.locked() and not getattr(lock, "_waiters", None):
                 self._locks.pop(key, None)
@@ -171,16 +179,29 @@ class ScribeService:
                     note = " Cleanup failed, so this is the raw transcript."
         return TranscribeResult(
             text=text, duration_s=stored.duration_s, language=payload["language"],
-            segments=segments, cached=cached, cleaned=cleanup is not None and "Cleanup" not in note, voice_gate=gate_on,
+            segments=segments, cached=cached, model=payload.get("model", self._engine.model_name),
+            cleaned=cleanup is not None and "Cleanup" not in note, voice_gate=gate_on,
             message=f"Transcribed {stored.duration_s:.0f} s of audio ({len(payload['text'].split())} words).{note}",
         )
 
-    async def _run(self, owner: str, stored: StoredAudio, voice_gate: bool | None = None) -> dict:
+    async def _run(self, owner: str, stored: StoredAudio, voice_gate: bool | None = None,
+                   model: str | None = None) -> tuple[dict, bool]:
+        async def lookup(name: str) -> Transcript | None:
+            key = f"{name}:{self._engine.name_for(voice_gate, name)}"
+            saved = await asyncio.to_thread(self._store.get_transcript, owner, stored.file_id, key)
+            if saved is None:
+                return None
+            return Transcript(saved["text"], [Segment(**s) for s in saved["segments"]], saved["language"])
+
         pcm = await self._engine.decode(stored.path)
-        transcript = await self.infer(pcm, voice_gate)
+        routed = isinstance(self._engine, RoutedEngine)
+        transcript = await self.infer(pcm, voice_gate, model, lookup if routed else None)
+        used = transcript.model or self._engine.model_name
         payload = {
-            "text": transcript.text, "language": transcript.language,
+            "text": transcript.text, "language": transcript.language, "model": used,
             "segments": [{"start_s": s.start_s, "end_s": s.end_s, "text": s.text} for s in transcript.segments],
         }
-        await asyncio.to_thread(self._store.put_transcript, owner, stored.file_id, self._name(voice_gate), payload)
-        return payload
+        if not transcript.cached:
+            key = f"{used}:{self._engine.name_for(voice_gate, used)}" if routed else self._name(voice_gate)
+            await asyncio.to_thread(self._store.put_transcript, owner, stored.file_id, key, payload)
+        return payload, transcript.cached

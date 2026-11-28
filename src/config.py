@@ -22,7 +22,7 @@ class Settings:
     # base.en and 150 s: measured x1.6 real time on a 6-core CPU, and Armory cancels a tool call after 120 s.
     # small.en was x0.5 there. Raise both together on a faster or GPU host.
     model: str = "base.en"
-    engine: str = "whisper"  # which speech slot transcribes: "whisper" or "moonshine"; anything else counts as whisper
+    engine: str = "whisper,moonshine"  # priority order; unlisted speech slots follow
     ffmpeg: str = "ffmpeg"
     max_bytes: int = 25 * 1024 * 1024
     max_seconds: int = 150
@@ -66,10 +66,14 @@ class Settings:
 ENGINES = ("whisper", "moonshine")
 
 
+def engine_order(settings: Settings) -> tuple[str, ...]:
+    """Configured slots followed by any omitted slots in default order."""
+    names = [name.strip().lower() for name in settings.engine.split(",")]
+    return tuple(dict.fromkeys(name for name in (*names, *ENGINES) if name in ENGINES))
+
+
 def chosen_engine(settings: Settings) -> str:
-    """The model-service slot that transcribes."""
-    name = settings.engine.strip().lower()
-    return name if name in ENGINES else "whisper"
+    return engine_order(settings)[0]
 
 
 def _from_environment() -> Settings:
@@ -79,7 +83,7 @@ def _from_environment() -> Settings:
         port=int(env("SERVICE_PORT", "29401")),
                 data_dir=Path(env("SERVICE_DATA_DIR") or PROJECT_DIR / ".data"),
         model=env("SERVICE_MODEL", "base.en"),
-        engine=env("SERVICE_ENGINE", "whisper"),
+        engine=env("SERVICE_ENGINE", "whisper,moonshine"),
         ffmpeg=env("SERVICE_FFMPEG", "ffmpeg"),
         max_bytes=int(env("SERVICE_MAX_BYTES", str(25 * 1024 * 1024))),
         max_seconds=int(env("SERVICE_MAX_SECONDS", "150")),

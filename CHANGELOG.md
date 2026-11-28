@@ -4,7 +4,7 @@
 
 ### Moonshine engine
 
-A second speech slot, `moonshine` (`STT_Moonshine_Model`, port 29301), beside `whisper`. The new Speech engine option (`SERVICE_ENGINE`, `whisper` or `moonshine`, live) picks which slot transcribes; `/health` `ready` follows it. Moonshine is English only and returns no word timestamps, so live dictation cannot trim its audio window and ends with an error at the window bound. Cached transcripts are keyed per engine.
+The Speech engine option sets a comma-separated priority, defaulting to `whisper,moonshine`. Missing or failing models are skipped; failures cool down for 30 seconds. Requests may select one model without fallback. HTTP replies and tool results identify the used model, and live streams stay on their first successful model. `/health` is ready when either speech slot is connected. Cached transcripts remain separate per model and voice gate. Moonshine is English only and returns no word timestamps, so live dictation cannot trim its audio window and ends with an error at the window bound.
 
 ### Neutral dark theme
 

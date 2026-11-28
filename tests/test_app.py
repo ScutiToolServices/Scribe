@@ -62,7 +62,7 @@ def test_dictation_returns_text_and_reuses_cache(settings):
     for _ in range(2):
         response = client.post("/api/transcribe", content=audio(2), headers=ANN)
         assert response.status_code == 200
-        assert response.json() == {"text": "hello world", "duration_s": 2.0}
+        assert response.json() == {"text": "hello world", "duration_s": 2.0, "model": "fake.en"}
     assert engine.transcribe_calls == 1
 
 
@@ -146,7 +146,7 @@ def test_the_admin_page_shows_status_usage_and_the_whisper_slot(settings):
 
 def test_transcribe_cleanup_is_off_by_default_and_skipped_without_a_connected_service(settings):
     c = make(settings)
-    assert c.post("/api/transcribe", content=audio(), headers=ANN).json() == {"text": "hello world", "duration_s": 1.0}
+    assert c.post("/api/transcribe", content=audio(), headers=ANN).json() == {"text": "hello world", "duration_s": 1.0, "model": "fake.en"}
     body = c.post("/api/transcribe?cleanup=true&styling=formal", content=audio(), headers=ANN).json()
-    assert body == {"text": "hello world", "duration_s": 1.0, "cleaned": False}
+    assert body == {"text": "hello world", "duration_s": 1.0, "model": "fake.en", "cleaned": False}
     assert c.post("/api/transcribe?cleanup=true&styling=loud", content=audio(), headers=ANN).status_code == 422

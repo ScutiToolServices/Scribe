@@ -69,7 +69,7 @@ def test_partial_route_is_ephemeral_and_validates(settings):
     assert client.post("/api/transcribe-partial", content=audio(), headers={"X-Internal-Token": "secret"}).status_code == 401
     response = client.post("/api/transcribe-partial", content=audio(), headers=headers)
     assert response.status_code == 200
-    assert response.json() == {"text": "hello world", "duration_s": 1.0}
+    assert response.json() == {"text": "hello world", "duration_s": 1.0, "model": "fake.en"}
     assert not list(settings.data_dir.rglob("*.bin"))
     assert not list(settings.staging_dir.iterdir())
     assert client.post("/api/transcribe-partial", content=audio(bad=True), headers=headers).status_code == 400

@@ -130,8 +130,21 @@ class AudioStore:
             payload = json.loads((self._owner_dir(owner) / f"{file_id}.t.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
+        if "transcripts" in payload:
+            return payload["transcripts"].get(model)
         return payload if payload.get("model") == model else None
 
     def put_transcript(self, owner: str, file_id: str, model: str, payload: dict) -> None:
         path = self._owner_dir(owner) / f"{file_id}.t.json"
-        self._write(path, json.dumps({**payload, "model": model}).encode("utf-8"))
+        try:
+            existing = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            existing = {}
+        if "transcripts" in existing:
+            transcripts = existing["transcripts"]
+        elif "model" in existing:
+            transcripts = {existing["model"]: existing}
+        else:
+            transcripts = {}
+        transcripts[model] = payload
+        self._write(path, json.dumps({"transcripts": transcripts}).encode("utf-8"))
