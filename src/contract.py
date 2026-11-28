@@ -15,6 +15,7 @@ class TranscribeResult(BaseModel):
     text: str
     duration_s: float
     language: str
+    model: str = ""
     segments: list[SegmentOut] | None = None
     cached: bool
     cleaned: bool = False  # text went through the S1Mini cleanup; segments stay as transcribed

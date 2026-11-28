@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Protocol
 
@@ -30,6 +31,8 @@ class Transcript:
     segments: list[Segment]
     language: str
     words: list[Segment] = field(default_factory=list)
+    model: str = ""
+    cached: bool = False
 
 
 class SttEngine(Protocol):
@@ -93,11 +96,18 @@ async def remote_transcribe(url: str, token: str, pcm: bytes, timeout_s: float) 
     may hold URLs)."""
     params = {"language": "en", "beam_size": 1, "word_timestamps": "true"}
     try:
-        async with httpx.AsyncClient(timeout=timeout_s) as http:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(timeout_s, connect=min(5.0, timeout_s))) as http:
             reply = await http.post(url + "/v1/transcribe", params=params, content=pcm,
                                     headers={"X-Internal-Token": token} if token else {})
         reply.raise_for_status()
         body = reply.json()
+        if not isinstance(body["text"], str) or not isinstance(body["language"], str):
+            raise ValueError("Invalid transcript")
+        if not isinstance(body["segments"], list) or not isinstance(body["words"], list):
+            raise ValueError("Invalid transcript")
+        for segment in (*body["segments"], *body["words"]):
+            if not isinstance(segment["text"], str) or not isinstance(segment["start_s"], (int, float)) or not isinstance(segment["end_s"], (int, float)):
+                raise ValueError("Invalid transcript")
         return Transcript(
             body["text"],
             [Segment(s["start_s"], s["end_s"], s["text"]) for s in body["segments"]],
@@ -192,8 +202,13 @@ class RoutedEngine:
 
     def __init__(self, decoder: Decoder, model_name: str | Callable[[], str], slot: Callable[[], tuple[str, str] | None],
                  timeout_s: float | Callable[[], float] = 115,
-                 prefilter: Callable[[bool | None], Callable[[bytes], bytes] | None] | None = None) -> None:
+                 prefilter: Callable[[bool | None], Callable[[bytes], bytes] | None] | None = None,
+                 slots: Callable[[str], tuple[str, str] | None] | None = None,
+                 order: Callable[[], tuple[str, ...]] | None = None) -> None:
         self._decoder, self._model_name, self._slot, self._timeout_s = decoder, as_getter(model_name), slot, as_getter(timeout_s)
+        self._slots = slots or (lambda name: slot() if name == "whisper" else None)
+        self._order = order or (lambda: ("whisper",))
+        self._cooldown: dict[str, float] = {}
         # Called per request with True/False (the caller's choice) or None (follow the setting). It returns the filter, or
         # None when the gate is off or not set up (no voiceprint enrolled, extra not installed).
         self._prefilter = prefilter or (lambda force=None: None)
@@ -204,10 +219,10 @@ class RoutedEngine:
     def gate_active(self, voice_gate: bool | None = None) -> bool:
         return self._filter(voice_gate) is not None
 
-    def name_for(self, voice_gate: bool | None = None) -> str:
-        """The transcript cache key: gated transcripts differ from plain ones, so the gate's tag joins the name."""
+    def name_for(self, voice_gate: bool | None = None, model: str = "whisper") -> str:
+        """Keep the Whisper model and voice gate in the per-slot cache key."""
         tag = getattr(self._filter(voice_gate), "tag", "")
-        name = self._model_name()
+        name = self._model_name() if model == "whisper" else model
         return f"{name}+{tag}" if tag else name
 
     @property
@@ -221,14 +236,48 @@ class RoutedEngine:
     async def decode(self, path: Path) -> bytes:
         return await self._decoder.decode(path)
 
-    async def transcribe(self, pcm: bytes, voice_gate: bool | None = None) -> Transcript:
-        remote = self._slot()
-        if remote is None:
+    def candidates(self, model: str | None = None):
+        candidates = [model] if model else list(self._order())
+        connected = [(name, self._slots(name)) for name in candidates]
+        connected = [(name, remote) for name, remote in connected if remote is not None]
+        if not connected:
+            if model:
+                raise EngineFailed(f"Speech model {model} is not connected.")
             raise EngineFailed("No speech model service is connected. Save a connection on the Scribe admin page.")
-        keep_main_voice = self._filter(voice_gate)
-        if keep_main_voice is not None:
+        if not model:
+            available = [(name, remote) for name, remote in connected if self._cooldown.get(name, 0) <= time.monotonic()]
+            connected = available or connected
+        return connected
+
+    async def transcribe(self, pcm: bytes, voice_gate: bool | None = None, model: str | None = None,
+                         cache=None) -> Transcript:
+        deadline = time.monotonic() + self._timeout_s()
+        connected = self.candidates(model)
+        attempt_limit = 20 + len(pcm) / PCM_BYTES_PER_SECOND
+        filtered = False
+        for index, (name, remote) in enumerate(connected):
+            if cache is not None:
+                cached = await cache(name)
+                if cached is not None:
+                    return replace(cached, model=name, cached=True)
+            if not filtered:
+                keep_main_voice = self._filter(voice_gate)
+                if keep_main_voice is not None:
+                    try:
+                        pcm = await asyncio.to_thread(keep_main_voice, pcm)
+                    except Exception:
+                        pass
+                filtered = True
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            attempt_timeout = min(remaining, attempt_limit) if not model and index < len(connected) - 1 else remaining
             try:
-                pcm = await asyncio.to_thread(keep_main_voice, pcm)
-            except Exception:  # a broken gate must not break transcription: send the audio as it was
-                pass
-        return await remote_transcribe(remote[0], remote[1], pcm, self._timeout_s())
+                result = await asyncio.wait_for(remote_transcribe(remote[0], remote[1], pcm, attempt_timeout), attempt_timeout)
+                self._cooldown.pop(name, None)
+                return replace(result, model=name)
+            except (Exception, asyncio.TimeoutError):
+                self._cooldown[name] = time.monotonic() + 30
+        if model:
+            raise EngineFailed(f"Speech model {model} failed. Try again.")
+        raise EngineFailed("Transcription failed. Try again.")

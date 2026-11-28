@@ -1,14 +1,18 @@
 # Scribe
 
-Speech to text for Citadel and Ember, with HTTP and MCP on port 29401. A user attaches an English audio file (mp3, wav, m4a, ogg, flac, webm) in chat; the agent calls `scribe__tool_scribe_transcribe` and answers with the transcript. The transcription runs on a `STT_Whisper_Model` service (or `STT_Moonshine_Model`, chosen with the Speech engine option / `SERVICE_ENGINE`): connect one on the admin page first.
+Speech to text for Citadel and Ember, with HTTP and MCP on port 29401. A user attaches an English audio file (mp3, wav, m4a, ogg, flac, webm) in chat; the agent calls `scribe__tool_scribe_transcribe` and answers with the transcript. Transcription runs on `STT_Whisper_Model` or `STT_Moonshine_Model`: connect at least one on the admin page. The Speech engine option sets their priority.
 
 ## Tools and API
 
 - Upload: `POST /api/files` (raw bytes, `X-Requester-Username`, `X-Filename`), used by ember_api and the authenticated admin playground.
-- Tool: `tool_scribe_transcribe(file_id, timestamps=false)` over MCP at `/mcp`.
-- Dictation: `POST /api/transcribe` accepts the same raw audio and identity headers as `/api/files`, reuses upload validation, quota and cached transcription, and returns `{text, duration_s}`. Optional cleanup through the `s1mini` slot: add `?cleanup=true&styling=&structure=&context=` (the reply then also has `cleaned`). Ember records WebM for up to 150 s and appends the transcript to the editable draft through `/api/attachments/dictate` (`files.upload`, 20 MB cap). It never sends the draft automatically.
+- Tool: `tool_scribe_transcribe(file_id, timestamps=false, model=None)` over MCP at `/mcp`; the result includes the used model.
+- Dictation: `POST /api/transcribe` accepts the same raw audio and identity headers as `/api/files`, reuses upload validation, quota and cached transcription, and returns `{text, duration_s, model}`. Optional cleanup through the `s1mini` slot: add `?cleanup=true&styling=&structure=&context=` (the reply then also has `cleaned`). Ember records WebM for up to 150 s and appends the transcript to the editable draft through `/api/attachments/dictate` (`files.upload`, 20 MB cap). It never sends the draft automatically.
 - Live dictation: `WS /api/stream` uses `X-Internal-Token` (when configured) and `X-Requester-Username`, checked before acceptance. Send binary 16 kHz mono signed 16-bit little-endian PCM; send `{"type":"stop"}` to finish. Responses are `{"type":"partial","text":"..."}`, `{"type":"final","text":"..."}` or `{"type":"error","message":"..."}`. Text is the complete current transcript. Roughly each second of received PCM triggers a new pass. Consecutive passes commit agreeing words and trim their timestamped audio; stop transcribes the remaining window once more.
-- Fallback: `POST /api/transcribe-partial` accepts a complete encoded audio snapshot with the same headers and returns `{text, duration_s}`. It deletes its staging file after decoding and retains neither audio nor transcript. Live PCM is also never stored. Both paths honor the per-user quota, including retained uploads and concurrent transient audio.
+- Fallback: `POST /api/transcribe-partial` accepts a complete encoded audio snapshot with the same headers and returns `{text, duration_s, model}`. It deletes its staging file after decoding and retains neither audio nor transcript. Live PCM is also never stored. Both paths honor the per-user quota, including retained uploads and concurrent transient audio.
+
+Requests may set `model` to `whisper` or `moonshine` on the tool, or `?model=` on both HTTP transcription routes and the WebSocket. Empty or omitted uses priority; a named model never falls back. Invalid values return HTTP 422 `bad_model`, a tool error, or a refused WebSocket. A live stream stays on its first successful model.
+
+The `engine` setting defaults to `whisper,moonshine`. It accepts a comma-separated order; omitted models follow in default order, and unknown names and duplicates are ignored. Unconnected or failing models are skipped. A failed model cools down for 30 seconds, unless every connected model is cooling down. Attempts share the transcription timeout. Each automatic attempt except the last is capped at 20 seconds plus the audio duration, or the remaining timeout if shorter. A timed-out attempt starts cooldown. The last candidate and a requested model receive the remaining timeout. Cache entries are separate per model and voice gate; a hit for the first eligible model skips decoding and the inference slot. A lower-priority cache entry never bypasses an available higher-priority model. `/health` reports ready when at least one speech slot is connected.
 
 ## Setup
 
@@ -34,7 +38,7 @@ A plain publish (`run.bat`, Deploy, option 1) only updates the `live` branch, so
 
 With `SERVICE_ADMIN_PASSWORD` set, open `/admin/` and sign in. The service tabs include **Overview**, **Playground**, **Access tokens**, **Model connections**, **Runtime & settings**, **Usage** and **Connections**. Each tab has a direct URL hash.
 
-The Speech to text slot calls STT_Whisper_Model. Keep the runtime model option equal to the remote model because it keys the transcript cache. Overview reports the model and where transcription runs.
+The speech slots call STT_Whisper_Model and STT_Moonshine_Model. Keep the Whisper model option equal to the remote Whisper model because it keys the transcript cache. Overview reports priority and connected speech models.
 
 Overview reads `/health` and the service status. Usage shows calls, errors and average time per requester, and resets on restart. Model connections keeps slot test/save/reset and reusable named connections. Runtime & settings saves options and marks those needing a restart. Access tokens creates and revokes caller tokens; Connect & API lists addresses and endpoints with Copy buttons. Admin authentication remains separate from public request tokens. See [the web UI guide](docs/guide-web-ui.md).
 
