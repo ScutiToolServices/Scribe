@@ -1,4 +1,5 @@
 from dataclasses import replace
+import asyncio
 import time
 
 import pytest
@@ -58,6 +59,49 @@ async def test_fallback_missing_failure_cooldown_and_requested(settings, monkeyp
     slots.pop("whisper")
     with pytest.raises(EngineFailed, match="whisper"):
         await engine.transcribe(b"x", model="whisper")
+
+
+async def test_hanging_first_model_times_out_and_falls_back(settings, monkeypatch):
+    calls = []
+    wait_for = asyncio.wait_for
+
+    async def remote(url, token, pcm, timeout):
+        calls.append((url, timeout))
+        if url == "whisper":
+            await asyncio.Event().wait()
+        return Transcript(url, [], "en")
+
+    async def fast_wait(awaitable, timeout):
+        return await wait_for(awaitable, min(timeout, 0.01))
+
+    monkeypatch.setattr("src.engine.remote_transcribe", remote)
+    monkeypatch.setattr("src.engine.asyncio.wait_for", fast_wait)
+    engine = router(replace(settings, timeout_s=60))
+    result = await engine.transcribe(b"x" * 32000)
+    assert result.model == "moonshine"
+    assert calls[0] == ("whisper", 21)
+    assert calls[1][0] == "moonshine" and calls[1][1] > 21
+    assert engine._cooldown["whisper"] > time.monotonic()
+
+
+async def test_cached_first_candidate_skips_decode_and_slot(settings, monkeypatch):
+    settings = replace(settings, concurrency=1)
+    async def remote(url, token, pcm, timeout):
+        return Transcript(url, [], "en")
+
+    monkeypatch.setattr("src.engine.remote_transcribe", remote)
+    engine = router(settings)
+    service = ScribeService(engine, AudioStore(settings.audio_dir, settings.ttl_seconds, settings.quota_bytes), settings)
+    stored, _ = await service.upload("ann", "a.wav", audio())
+    assert not (await service.transcribe("ann", stored.file_id, False)).cached
+
+    async def unexpected_decode(path):
+        pytest.fail("cache hit decoded audio")
+
+    monkeypatch.setattr(engine, "decode", unexpected_decode)
+    async with service._slots:
+        result = await asyncio.wait_for(service.transcribe("ann", stored.file_id, False), 0.5)
+    assert result.cached and result.model == "whisper"
 
 
 async def test_cache_does_not_hide_recovered_priority(settings, monkeypatch):

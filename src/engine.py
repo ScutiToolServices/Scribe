@@ -236,9 +236,7 @@ class RoutedEngine:
     async def decode(self, path: Path) -> bytes:
         return await self._decoder.decode(path)
 
-    async def transcribe(self, pcm: bytes, voice_gate: bool | None = None, model: str | None = None,
-                         cache=None) -> Transcript:
-        deadline = time.monotonic() + self._timeout_s()
+    def candidates(self, model: str | None = None):
         candidates = [model] if model else list(self._order())
         connected = [(name, self._slots(name)) for name in candidates]
         connected = [(name, remote) for name, remote in connected if remote is not None]
@@ -249,8 +247,15 @@ class RoutedEngine:
         if not model:
             available = [(name, remote) for name, remote in connected if self._cooldown.get(name, 0) <= time.monotonic()]
             connected = available or connected
+        return connected
+
+    async def transcribe(self, pcm: bytes, voice_gate: bool | None = None, model: str | None = None,
+                         cache=None) -> Transcript:
+        deadline = time.monotonic() + self._timeout_s()
+        connected = self.candidates(model)
+        attempt_limit = 20 + len(pcm) / PCM_BYTES_PER_SECOND
         filtered = False
-        for name, remote in connected:
+        for index, (name, remote) in enumerate(connected):
             if cache is not None:
                 cached = await cache(name)
                 if cached is not None:
@@ -266,8 +271,9 @@ class RoutedEngine:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 break
+            attempt_timeout = min(remaining, attempt_limit) if not model and index < len(connected) - 1 else remaining
             try:
-                result = await asyncio.wait_for(remote_transcribe(remote[0], remote[1], pcm, remaining), remaining)
+                result = await asyncio.wait_for(remote_transcribe(remote[0], remote[1], pcm, attempt_timeout), attempt_timeout)
                 self._cooldown.pop(name, None)
                 return replace(result, model=name)
             except (Exception, asyncio.TimeoutError):

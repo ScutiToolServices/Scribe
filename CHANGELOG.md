@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Model routing fixes
+
+Automatic model attempts except the last now time out after 20 seconds plus the audio duration, within the shared deadline, and enter cooldown so the next model can run. A cached result for the first eligible model skips decoding and the inference slot. Docker Compose now defaults to `whisper,moonshine`.
+
 ### Moonshine engine
 
 The Speech engine option sets a comma-separated priority, defaulting to `whisper,moonshine`. Missing or failing models are skipped; failures cool down for 30 seconds. Requests may select one model without fallback. HTTP replies and tool results identify the used model, and live streams stay on their first successful model. `/health` is ready when either speech slot is connected. Cached transcripts remain separate per model and voice gate. Moonshine is English only and returns no word timestamps, so live dictation cannot trim its audio window and ends with an error at the window bound.

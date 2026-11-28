@@ -193,9 +193,16 @@ class ScribeService:
                 return None
             return Transcript(saved["text"], [Segment(**s) for s in saved["segments"]], saved["language"])
 
-        pcm = await self._engine.decode(stored.path)
         routed = isinstance(self._engine, RoutedEngine)
-        transcript = await self.infer(pcm, voice_gate, model, lookup if routed else None)
+        transcript = None
+        if routed:
+            first, _ = self._engine.candidates(model)[0]
+            transcript = await lookup(first)
+            if transcript is not None:
+                transcript = Transcript(transcript.text, transcript.segments, transcript.language, model=first, cached=True)
+        if transcript is None:
+            pcm = await self._engine.decode(stored.path)
+            transcript = await self.infer(pcm, voice_gate, model, lookup if routed else None)
         used = transcript.model or self._engine.model_name
         payload = {
             "text": transcript.text, "language": transcript.language, "model": used,
