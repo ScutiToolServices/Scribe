@@ -51,8 +51,8 @@ async function run() {
   let unauthorized=false, holdStatus=false, health='ready', pendingStatus=[];
   let tokenRows=[], settingValue=4;
   const slotKeys={Bard:['piper','paradee'],Scribe:['whisper'],Reader:['ocr'],Lens:['ocr'],
-    Converse:['stt','cnv','tts'],DecisionGateway:[],ConversationGateway:[],Mimic:['kitten2','audio8']};
-  const ports={Bard:29400,Scribe:29401,Reader:29402,Lens:29403,Mimic:29404,Converse:29405,DecisionGateway:29406,ConversationGateway:29407};
+    Converse:['stt','cnv','tts'],Mimic:['kitten2','audio8']};
+  const ports={Bard:29400,Scribe:29401,Reader:29402,Lens:29403,Mimic:29404,Converse:29405};
   const backendData=()=>({service:fixture.service,connections:[],backends:slotKeys[fixture.service].map(key=>({key,label:'Model '+key,help:'Synthetic backend',local:false,mode:'remote',url:'',token_set:false,admin:fixture.service==='Mimic'?'Model admin password':null,source:'default',example:'http://model.invalid'}))});
   const settingsData=()=>({settings:[{key:'capacity',kind:'int',value:settingValue,label:'Capacity',help:'Fixture setting',source:'default',minimum:1,maximum:100}]});
   const fixture = {
