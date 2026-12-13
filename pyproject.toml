@@ -1,19 +1,20 @@
 [project]
-name = "scribe"
+name = "scuti-scribe"
 version = "1.0.0"
-description = "Speech-to-text MCP server for Citadel and Ember"
-requires-python = ">=3.11"
+description = "Speech-to-text library for Citadel and Ember"
+requires-python = ">=3.12"
 dependencies = [
-    "mcp==1.28.0",
-    "pydantic==2.13.4",
-    "uvicorn==0.49.0",
-    "websockets>=13.0",
-    "python-dotenv==1.2.2",
     "httpx>=0.27",
 ]
 
 [project.optional-dependencies]
-# main-voice gate (src/voicegate.py); `uv sync --extra voice`
+# built-in Whisper model (scuti_stt_whisper), the S1-mini prompt (scuti_stc_s1mini)
+# and the Ollama client (scuti_ollama) are optional extras, pinned to a commit.
+builtin = [
+    "scuti-stt-whisper @ https://github.com/ScutiModelLibraries/scuti_stt_whisper/archive/8c656ac90ebc7bfda84953d1280dedca4628cc0a.tar.gz",
+    "scuti-stc-s1mini @ https://github.com/ScutiModelLibraries/scuti_stc_s1mini/archive/3724082b61c44a05a98ae9b9fd77972babfe0110.tar.gz",
+    "scuti-ollama @ https://github.com/ScutiModelLibraries/scuti_ollama/archive/07ced71aeb3f3ba8d603f0f46a9627654dfbc7eb.tar.gz",
+]
 voice = ["numpy>=1.26", "onnxruntime>=1.18"]
 
 [dependency-groups]
@@ -24,7 +25,10 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src"]
+packages = ["src/scuti_scribe"]
+
+[tool.hatch.metadata]
+allow-direct-references = true
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
