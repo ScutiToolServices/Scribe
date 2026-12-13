@@ -5,7 +5,9 @@ your working tree, index and current branch are never touched. The commit's
 parent is the remote `live` tip, so the push is a normal fast-forward.
 
 A plain publish only updates `live` (use it for tests). --release also tags the
-source commit vX.Y.Z and the live commit live-vX.Y.Z, X.Y.Z being the VERSION file.
+source commit vX.Y.Z and the live commit live-vX.Y.Z (X.Y.Z being the VERSION file),
+moves the `release` branch there, and makes the GitHub Release vX.Y.Z holding the
+package (wheel) and the service (ZIP). It needs `uv` and a signed-in `gh`.
 A version already released with different live files is refused: bump VERSION, or
 add --replace to move that version's tags while it is not officially released yet.
 
@@ -19,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -42,6 +45,8 @@ DEPLOY_PATHS = [
 EXCLUDE_DIRS = {"tests"}
 EXCLUDE_PREFIXES: tuple[str, ...] = ()
 BRANCH = "live"
+RELEASE_BRANCH = "release"  # moves only on --release; consumers build from it
+NAME = "Scribe"
 REMOTE = "origin"
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -89,6 +94,36 @@ def build_tree(source: str) -> str:
         return git("write-tree", env=env)
 
 
+def run(*args: str, cwd: Path = ROOT, check: bool = True) -> bool:
+    ok = subprocess.run(args, cwd=cwd).returncode == 0
+    if check and not ok:
+        sys.exit(f"{' '.join(args)} failed.")
+    return ok
+
+
+def build_assets(source: str, tree: str, version: str, out: Path) -> list[str]:
+    """The package (wheel, built from the committed source) and the service (ZIP of the live tree)."""
+    package_source = out / "source"
+    git("archive", "--format=zip", "-o", str(out / "source.zip"), source)
+    shutil.unpack_archive(out / "source.zip", package_source)
+    run("uv", "build", "--wheel", "--out-dir", str(out), cwd=package_source)
+    wheel = next(out.glob("*.whl"), None)
+    if wheel is None or f"-{version}-" not in wheel.name:
+        sys.exit(f"The wheel is not version {version}: make pyproject.toml match VERSION.")
+    service = out / f"{NAME}-{version}-service.zip"
+    git("archive", "--format=zip", f"--prefix={NAME}-{version}/", "-o", str(service), tree)
+    return [str(wheel), str(service)]
+
+
+def publish_release(version: str, assets: list[str]) -> None:
+    """Create the GitHub Release, or replace its files when it exists (a failed run, or --replace)."""
+    tag = f"v{version}"
+    if run("gh", "release", "view", tag, check=False):
+        run("gh", "release", "upload", tag, *assets, "--clobber")
+    else:
+        run("gh", "release", "create", tag, *assets, "--verify-tag", "--title", f"{NAME} {version}", "--generate-notes")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--source", default="main", help="ref to publish from (default: main)")
@@ -112,7 +147,11 @@ def main() -> None:
         if released and not args.replace and (changed or released[0] != parent):
             sys.exit(f"{live_tag} is already released with different files. Bump VERSION, commit, then release again.")
         if released and not args.replace:
-            print(f"{live_tag} is already released.")
+            print(f"{live_tag} is already released; checking the branch and the GitHub Release.")
+            if not args.dry_run:
+                git("push", REMOTE, f"{parent}:refs/heads/{RELEASE_BRANCH}")
+                with tempfile.TemporaryDirectory() as tmp:
+                    publish_release(version, build_assets(source_sha, tree, version, Path(tmp)))
             return
     if not changed and not args.release:
         print(f"{BRANCH} is already up to date.")
@@ -125,6 +164,9 @@ def main() -> None:
             print(f"dry run: would commit '{message}' on top of {parent[:8] if parent else 'nothing (new branch)'}")
         if live_tag:
             print(f"dry run: would tag {source_sha[:8]} as {source_tag} and the live commit as {live_tag}")
+            with tempfile.TemporaryDirectory() as tmp:
+                names = [Path(a).name for a in build_assets(source_sha, tree, version, Path(tmp))]
+            print(f"dry run: would move {RELEASE_BRANCH} and release {', '.join(names)}")
         return
 
     commit = git("commit-tree", tree, *(["-p", parent] if parent else []), "-m", message) if changed else parent
@@ -133,9 +175,12 @@ def main() -> None:
         # -f and the + below move existing tags; the check above only lets that through with --replace.
         git("tag", "-f", "-a", source_tag, source_sha, "-m", source_tag)
         git("tag", "-f", "-a", live_tag, commit, "-m", live_tag)
-        refs += [f"+refs/tags/{source_tag}", f"+refs/tags/{live_tag}"]
+        refs += [f"+refs/tags/{source_tag}", f"+refs/tags/{live_tag}", f"{commit}:refs/heads/{RELEASE_BRANCH}"]
     git("push", REMOTE, *refs)
     print(f"pushed {commit[:8]} to {REMOTE}/{BRANCH}" + (f", tagged {source_tag} and {live_tag}" if live_tag else ""))
+    if live_tag:
+        with tempfile.TemporaryDirectory() as tmp:
+            publish_release(version, build_assets(source_sha, tree, version, Path(tmp)))
 
 
 if __name__ == "__main__":
