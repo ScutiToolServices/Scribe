@@ -6,18 +6,19 @@ name: scribe
 
 services:
   scribe:
-    extra_hosts: ["host.docker.internal:host-gateway"]  # reaches services published on the host
-    build: .
+    build:
+      context: .
+      args:
+        BUILTIN: ${BUILTIN:-1}
+        VOICE: ${VOICE:-0}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # reaches services published on the host
     restart: unless-stopped
     environment:
-      SERVICE_MODEL: ${SERVICE_MODEL:-base.en}
-      SERVICE_ENGINE: ${SERVICE_ENGINE:-whisper,moonshine}
       SERVICE_ADMIN_PASSWORD: ${SERVICE_ADMIN_PASSWORD:?set SERVICE_ADMIN_PASSWORD in .env (it unlocks the token page)}
-      SERVICE_MAX_SECONDS: ${SERVICE_MAX_SECONDS:-150}
-      SERVICE_STREAM_CAPACITY: ${SERVICE_STREAM_CAPACITY:-2}
-      SERVICE_STREAM_MAX_FRAME_BYTES: ${SERVICE_STREAM_MAX_FRAME_BYTES:-64000}
-      SERVICE_STREAM_IDLE_S: ${SERVICE_STREAM_IDLE_S:-15}
-      SERVICE_STREAM_WINDOW_S: ${SERVICE_STREAM_WINDOW_S:-30}
+      SERVICE_DATA_DIR: /data
+      SERVICE_PORT: 29401
+      SERVICE_OLLAMA_URL: ${SERVICE_OLLAMA_URL:-http://host.docker.internal:11434}
     ports:
       - "${SERVICE_BIND:-0.0.0.0}:${SERVICE_PORT:-29401}:29401"
     volumes:

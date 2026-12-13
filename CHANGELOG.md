@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## 2.0.0
+
+### Package and service
+
+Scribe is now a package (`scuti_scribe`) with the service built on it (`scuti_scribe.service`). Whisper runs inside
+Scribe by default, downloaded from the admin page; LocalRouter or a compatible server can replace it, and cleanup uses
+S1-mini on Ollama unless a server is connected. Moonshine, the engine priority list and the old model connections are
+removed, Python 3.12 is required, and the start command is `python -m scuti_scribe.service`. Live dictation no longer
+commits the newest word of a pass, which could be half spoken.
+
+## Unreleased before 2.0.0
 
 ### Model routing fixes
 

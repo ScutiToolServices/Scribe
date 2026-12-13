@@ -1,16 +1,14 @@
 """The Scribe options the admin page can change. The default shown is the value at start (.env or built in), which
 load_settings already read; a saved value wins over it."""
-
 from __future__ import annotations
 
-from src.config import Settings
-from src.runtime import Config, LiveSettings, Setting
+from .config import Settings
+from scuti_tool_common.runtime import Config, LiveSettings, Setting
 
 MB = 1024 * 1024
 
 # attribute of Settings -> (setting key, conversion to the attribute's unit)
 FIELDS = {
-    "model": ("model", str),
     "max_seconds": ("max_seconds", int),
     "timeout_s": ("timeout_s", int),
     "max_bytes": ("max_upload_mb", lambda mb: int(mb * MB)),
@@ -21,10 +19,10 @@ FIELDS = {
     "stream_max_frame_bytes": ("stream_max_frame_bytes", int),
     "stream_idle_s": ("stream_idle_s", float),
     "stream_window_s": ("stream_window_s", float),
-    "engine": ("engine", str),
     "ffmpeg": ("ffmpeg", str),
     "voice_gate": ("voice_gate", bool),
     "voice_gate_threshold": ("voice_gate_threshold", float),
+    "ollama_url": ("ollama_url", str),
 }
 
 _TUNED = "Armory cancels a call after 120 s: raise only after benchmarking (scripts/bench.py)"
@@ -32,10 +30,6 @@ _TUNED = "Armory cancels a call after 120 s: raise only after benchmarking (scri
 
 def schema(base: Settings) -> list[Setting]:
     return [
-        Setting("model", "Whisper model", "text", base.model, blank=False, restart=True,
-                help="Slower models are more accurate. " + _TUNED),
-        Setting("engine", "Speech engine", "text", base.engine, blank=False,
-                help="Comma-separated priority, for example moonshine,whisper. Omitted models follow in default order; unknown names and duplicates are ignored. Requests can choose one model. Moonshine is English only and has no word timestamps."),
         Setting("max_seconds", "Longest audio (seconds)", "int", base.max_seconds, minimum=1, maximum=3600,
                 help="Live dictation is capped at 150 s. " + _TUNED),
         Setting("timeout_s", "Transcription time limit (seconds)", "int", base.timeout_s, minimum=1, maximum=600,
@@ -55,6 +49,8 @@ def schema(base: Settings) -> list[Setting]:
                 help="Silences other voices before transcribing. Needs the speaker model and an enrolled voice in the data folder's voice/ (tools/enroll_voice.py); without them it does nothing."),
         Setting("voice_gate_threshold", "Main-voice match (0-1)", "float", base.voice_gate_threshold, minimum=0.05, maximum=0.95,
                 help="Higher drops more of other voices but may drop the main voice. Tune on real recordings."),
+        Setting("ollama_url", "Cleanup service address", "text", base.ollama_url,
+                help="Address of an Ollama (or compatible) cleanup service. Empty uses Ollama at http://127.0.0.1:11434. "),
         Setting("data_path", "Data folder", "text", "", restart=True,
                 help=f"Where stored data (uploaded audio and model files) goes. Empty = {base.state_dir}. Applies after a restart; files already stored are not moved. "
                      f"Settings and saved model connections stay in the standard folder."),

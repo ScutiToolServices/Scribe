@@ -1,15 +1,15 @@
-"""python -m src.run"""
-
+"""python -m scuti_scribe.service"""
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
 import uvicorn
+from scuti_tool_common.runtime import load_env_file
 
-from src.app import build_app
-from src.config import PROJECT_DIR, load_settings
-from src.runtime import load_env_file
-from src.options import live, make_config
+from .app import build_app
+from .config import load_settings
+from .options import live as live_settings, make_config
 
 
 def serve(app, **options) -> None:
@@ -25,8 +25,8 @@ def serve(app, **options) -> None:
 
 
 def main() -> None:
-    if "--dotenv" in sys.argv[1:]:  # run.bat asks for it; Docker and the tests never read .env
-        env_file = PROJECT_DIR / ".env"
+    if "--dotenv" in sys.argv[1:]:
+        env_file = Path.cwd() / ".env"
         if env_file.is_file():
             names = load_env_file(env_file)
             print(f".env: loaded {', '.join(names) or 'no variables'} (names only; a real environment variable wins)", flush=True)
@@ -37,8 +37,13 @@ def main() -> None:
         sys.exit("Scribe refuses to start: SERVICE_HOST is not a loopback address and SERVICE_ADMIN_PASSWORD is empty (it unlocks the token page).")
     config = make_config(settings)
     serve(
-        build_app(settings, config=config), host=settings.host, port=settings.port, log_level="info",
-        ws="websockets", ws_max_size=live(settings, config).stream_max_frame_bytes, ws_max_queue=4,
+        build_app(settings, config=config),
+        host=settings.host,
+        port=settings.port,
+        log_level="info",
+        ws="websockets",
+        ws_max_size=live_settings(settings, config).stream_max_frame_bytes,
+        ws_max_queue=4,
     )
 
 

@@ -18,11 +18,12 @@ Use the tabs below the service name to open each admin page. The URL hash links 
 
 ## Model connections
 
-Open **Model connections**, choose a saved connection or **Another address**, enter the reachable model-service address and token, then use **Test connection** and **Save**. Changes apply to the next model call. Credentials are saved in the state folder and are never returned by admin APIs. A slot without an address cannot run a model locally.
+Two slots. **Speech to text**: nothing saved runs the built-in Whisper model. **Transcript cleanup**: nothing saved
+cleans with S1-mini on the Ollama in the settings. To use another model, choose a saved connection or **Another
+address**, enter the address and token of LocalRouter or a compatible server, then **Test connection** and **Save**.
+Changes apply to the next call. Credentials are stored in the state folder and never returned.
 
-Named connections can be reused by slots. Editing one updates the slots that use it; a connection in use cannot be deleted. **Disconnect slot** clears its saved connection. These remote-only services need a connection before inference works.
-
-The Speech to text slot calls STT_Whisper_Model; the Moonshine slot calls STT_Moonshine_Model. Set Speech engine to a comma-separated priority such as `moonshine,whisper`; the default is `whisper,moonshine`. Scribe skips unavailable models and retries failed models after 30 seconds. Automatic attempts except the last have a timeout of 20 seconds plus the audio duration, capped by the remaining transcription timeout. A request can name one model and disable fallback; it receives the remaining timeout. A cached result for the first eligible model skips decoding and the inference slot. Moonshine is English only and has no word timestamps, so long live dictation ends with an error at the window bound. Keep the Whisper model option equal to the remote Whisper model because it keys the transcript cache. Overview reports priority and connected models.
+**Download built-in model** (under service details) fetches the Whisper weights once; no request downloads them.
 
 ## Runtime & settings and Usage
 
@@ -39,7 +40,7 @@ Saved settings override environment defaults. **Reset** removes an option's save
 ## Try it: send a real request
 
 1. Sign in to `/admin/` and open **Playground**.
-2. Paste a service token into the token field. This is the public client token, not the admin password. Use a token made on **Access tokens** and supply a requester username; do not use a model-backend token.
+2. Paste a service token into the token field. This is the public client token, not the admin password. Use a token made on **Access tokens** and supply a requester username; do not use a model-connection token.
 3. Choose an operation, complete its labeled fields and send it. Requests go to this service's public route, with the same token scope, rate/admission limits and cache as a separate client.
 4. Read the HTTP status, elapsed time and response. NDJSON/SSE text appears while it arrives; JSON is formatted. HTTP errors, including 401, 422, 429 and 503, keep their response body visible. Use **Cancel** to abort an active request.
 5. Copy the curl equivalent to repeat the request elsewhere. The token is always a placeholder; fill it locally. For an upload, provide the indicated input file. Multi-step operations show their follow-up request too.
@@ -50,6 +51,6 @@ The browser caps uploads at **10 MiB**, displayed text at **256 KiB**, and binar
 
 ### This service's request
 
-Enter the requester username and upload encoded audio. The panel posts its bytes to `POST /api/transcribe` with `X-Requester-Username` and `X-Filename`, then displays the JSON transcript. Scribe keeps its existing ffmpeg decoding, duration/byte caps, per-user quota, cached transcription and retention behavior. This upload playground does not start a live dictation WebSocket.
+Enter the requester username and upload encoded audio. The panel posts its bytes to `POST /api/transcribe` with `X-Requester-Username` and `X-Filename`, then displays the JSON transcript. Scribe applies its ffmpeg decoding, duration/byte caps, per-user quota, cached transcription and retention behavior. This upload playground does not start a live dictation WebSocket.
 
-The public token is sent only in `X-Internal-Token`. The requester username is sent in `X-Requester-Username` and determines ownership and quota. Admin requests continue to use `X-Admin-Password`. The shared tool page learns its service-specific playground descriptor from authenticated admin status metadata. Deploy the complete `web/` directory, including `playground.js`.
+The public token is sent only in `X-Internal-Token`. The requester username is sent in `X-Requester-Username` and determines ownership and quota. Admin requests continue to use `X-Admin-Password`. The shared tool page learns its service-specific playground descriptor from authenticated admin status metadata. The page files ship inside `scuti_tool_common`.

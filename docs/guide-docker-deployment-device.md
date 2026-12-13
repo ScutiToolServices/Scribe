@@ -5,7 +5,7 @@ Run Scribe on a separate always-on machine (default `lex@scutiserver1.local`, fo
 ## Requirements on the machine
 
 - Docker with Compose v2.
-- A running STT_Whisper_Model or STT_Moonshine_Model service and a token for Scribe made on its `/admin/` page.
+- Internet access on the server for the one-time model download (or a speech server to connect to).
 - The external `citadel_core` network, so Armory and ember_api can reach Scribe.
 - ssh access (root over ssh is refused; use the normal user).
 
@@ -42,7 +42,7 @@ docker compose up -d --build
 curl http://127.0.0.1:29401/health
 ```
 
-Then open `/admin/`, save at least one speech model connection under **Model services**, and press **Test connection**. Configure priority as described in the web UI guide.
+Then open `/admin/` and press **Download built-in model**, or connect a speech server under **Model connections**.
 
 ## Updating
 
