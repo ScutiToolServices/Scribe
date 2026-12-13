@@ -23,7 +23,7 @@ if errorlevel 2 goto deploy
 goto run
 
 :run
-uv sync
+uv sync --extra builtin --extra service
 if errorlevel 1 (
     echo uv sync failed. Install uv: winget install astral-sh.uv
     pause
@@ -31,7 +31,7 @@ if errorlevel 1 (
 )
 call .venv\Scripts\activate.bat
 
-python -m src.run --dotenv
+python -m scuti_scribe.service --dotenv
 pause
 exit /b 0
 

@@ -9,11 +9,11 @@ import asyncio
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from src.config import load_settings  # noqa: E402
-from src.engine import PCM_BYTES_PER_SECOND, Decoder  # noqa: E402
-from src.voicegate import OnnxEmbedder, enroll, save_voiceprint  # noqa: E402
+from scuti_scribe.audio import PCM_BYTES_PER_SECOND, decode  # noqa: E402
+from scuti_scribe.service.config import load_settings  # noqa: E402
+from scuti_scribe.voicegate import _OnnxEmbedder, _np, _unit  # noqa: E402
 
 
 async def main(audio: Path) -> None:
@@ -21,11 +21,14 @@ async def main(audio: Path) -> None:
     model = settings.voice_dir / "speaker.onnx"
     if not model.is_file():
         sys.exit(f"Put the WeSpeaker-style ONNX speaker model at {model} first.")
-    pcm = await Decoder(settings.ffmpeg, max_seconds=60).decode(audio)
+    pcm = await decode(audio, settings.ffmpeg, max_seconds=60)
     if len(pcm) < 5 * PCM_BYTES_PER_SECOND:
         sys.exit("Need at least 5 seconds of speech; 10-30 s is better.")
-    voiceprint = await asyncio.to_thread(lambda: enroll(OnnxEmbedder(model), pcm))
-    save_voiceprint(settings.voice_dir / "main.npy", voiceprint)
+    np = _np()
+    samples = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
+    voiceprint = await asyncio.to_thread(lambda: _unit(_OnnxEmbedder(model)(samples)))
+    settings.voice_dir.mkdir(parents=True, exist_ok=True)
+    np.save(settings.voice_dir / "main.npy", voiceprint)
     print(f"Saved {settings.voice_dir / 'main.npy'} from {len(pcm) / PCM_BYTES_PER_SECOND:.0f} s of audio.")
 
 

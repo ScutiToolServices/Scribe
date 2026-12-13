@@ -2,7 +2,6 @@
 
 Blocking by design (plain file IO); the service calls it through asyncio.to_thread.
 """
-
 from __future__ import annotations
 
 import hashlib
@@ -14,8 +13,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from src.errors import QuotaExceeded
-from src.runtime import as_getter
+from .errors import QuotaExceeded
+from scuti_tool_common.runtime import as_getter
 
 _ID = re.compile(r"^[0-9a-f]{32}$")
 
@@ -32,7 +31,11 @@ class StoredAudio:
 
 class AudioStore:
     def __init__(
-        self, root: Path, ttl_seconds: int | Callable[[], int], quota_bytes: int | Callable[[], int], clock: Callable[[], float] = time.time
+        self,
+        root: Path,
+        ttl_seconds: int | Callable[[], int],
+        quota_bytes: int | Callable[[], int],
+        clock: Callable[[], float] = time.time,
     ) -> None:
         self._root = Path(root)
         self._ttl = as_getter(ttl_seconds)

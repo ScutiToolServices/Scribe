@@ -1,4 +1,4 @@
-"""Scribe settings, read from the environment (and a local .env, never committed)."""
+"""Scribe settings, read from the environment (and optional local dotenv files)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,6 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 
-PROJECT_DIR = Path(__file__).resolve().parent.parent
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
@@ -17,12 +16,9 @@ LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 class Settings:
     host: str = "127.0.0.1"
     port: int = 29401
-    data_dir: Path = PROJECT_DIR / ".data"
+    data_dir: Path = Path(".data")
     config_dir: Path | None = None  # set when the data folder was moved: the folder that keeps settings.json
-    # base.en and 150 s: measured x1.6 real time on a 6-core CPU, and Armory cancels a tool call after 120 s.
-    # small.en was x0.5 there. Raise both together on a faster or GPU host.
-    model: str = "base.en"
-    engine: str = "whisper,moonshine"  # priority order; unlisted speech slots follow
+    # 150 s: Armory cancels a tool call after 120 s, and base.en measured x1.6 real time on a 6-core CPU.
     ffmpeg: str = "ffmpeg"
     max_bytes: int = 25 * 1024 * 1024
     max_seconds: int = 150
@@ -37,6 +33,8 @@ class Settings:
     # Main-voice gate: needs data_dir/voice/speaker.onnx and main.npy (tools/enroll_voice.py); off without them.
     voice_gate: bool = False
     voice_gate_threshold: float = 0.4
+    # Address of an Ollama (or compatible) cleanup service; empty = OllamaCleanup at http://127.0.0.1:11434.
+    ollama_url: str = ""
     # Unlocks /admin/ (settings page). Empty = the page is off and settings stay as the environment set them.
     admin_password: str = ""
 
@@ -59,21 +57,9 @@ class Settings:
 
     @property
     def exposed_without_auth(self) -> bool:
-        """Listening beyond loopback with no admin password means no tokens, so anything that can reach the port could call every tool."""
+        """Listening beyond loopback with no admin password means no tokens, so anything that can reach the port
+        could call every tool."""
         return not self.admin_password.strip() and self.host not in LOOPBACK_HOSTS
-
-
-ENGINES = ("whisper", "moonshine")
-
-
-def engine_order(settings: Settings) -> tuple[str, ...]:
-    """Configured slots followed by any omitted slots in default order."""
-    names = [name.strip().lower() for name in settings.engine.split(",")]
-    return tuple(dict.fromkeys(name for name in (*names, *ENGINES) if name in ENGINES))
-
-
-def chosen_engine(settings: Settings) -> str:
-    return engine_order(settings)[0]
 
 
 def _from_environment() -> Settings:
@@ -81,9 +67,7 @@ def _from_environment() -> Settings:
     return Settings(
         host=env("SERVICE_HOST", "127.0.0.1"),
         port=int(env("SERVICE_PORT", "29401")),
-                data_dir=Path(env("SERVICE_DATA_DIR") or PROJECT_DIR / ".data"),
-        model=env("SERVICE_MODEL", "base.en"),
-        engine=env("SERVICE_ENGINE", "whisper,moonshine"),
+        data_dir=Path(env("SERVICE_DATA_DIR") or ".data"),
         ffmpeg=env("SERVICE_FFMPEG", "ffmpeg"),
         max_bytes=int(env("SERVICE_MAX_BYTES", str(25 * 1024 * 1024))),
         max_seconds=int(env("SERVICE_MAX_SECONDS", "150")),
@@ -97,6 +81,7 @@ def _from_environment() -> Settings:
         stream_window_s=float(env("SERVICE_STREAM_WINDOW_S", "30")),
         voice_gate=env("SERVICE_VOICE_GATE", "").strip().lower() in ("1", "true", "yes", "on"),
         voice_gate_threshold=float(env("SERVICE_VOICE_GATE_THRESHOLD", "0.4")),
+        ollama_url=env("SERVICE_OLLAMA_URL", ""),
         admin_password=env("SERVICE_ADMIN_PASSWORD", ""),
     )
 
@@ -113,7 +98,7 @@ def with_saved_data_path(settings: Settings) -> Settings:
         return settings
     target = Path(saved.strip()).expanduser()
     if not target.is_absolute():
-        target = PROJECT_DIR / target
+        target = Path.cwd() / target
     try:
         target.mkdir(parents=True, exist_ok=True)
         probe = target / ".write-test"

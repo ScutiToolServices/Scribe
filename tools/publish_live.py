@@ -32,8 +32,7 @@ DEPLOY_PATHS = [
     "VERSION",
     "pyproject.toml",
     "uv.lock",  # the Dockerfile copies it: `uv sync --frozen`
-    "src",
-    "web",
+    "src/scuti_scribe",  # the package, including service/web and the entry point
     "README.md",
     "deployment.md",  # README links to it
     "CHANGELOG.md",  # README links to it

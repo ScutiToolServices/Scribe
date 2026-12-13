@@ -1,117 +1,153 @@
-import asyncio
+"""The HTTP service on a fake speech model: uploads, cache, options, admin page and slot choice."""
 
 import pytest
+from starlette.testclient import TestClient
 
-from src.errors import AudioRejected, EngineFailed, FileNotFound, IdentityRequired
-from src.service import ScribeService
-from src.store import AudioStore
-from tests.conftest import FakeEngine, audio
+from scuti_scribe import HttpCleanup, HttpConnector, OllamaCleanup, Scribe, Segment, Transcript, WhisperConnector, wrap_wav
+from scuti_scribe.service.app import build_app
+from scuti_scribe.service.backend import ScribeSelection
+from scuti_scribe.service.config import Settings
+from scuti_tool_common.admin import Backends
 
-
-def make(settings, engine):
-    store = AudioStore(settings.audio_dir, settings.ttl_seconds, settings.quota_bytes)
-    return ScribeService(engine, store, settings)
-
-
-async def test_upload_returns_duration_and_id(settings, engine):
-    service = make(settings, engine)
-    stored, expires_at = await service.upload("ann", "a.wav", audio(2.0))
-    assert stored.duration_s == pytest.approx(2.0) and expires_at > stored.created_at
+WAV = wrap_wav(b"\x01\x00" * 16000)
+USER = {"X-Requester-Username": "ann"}
+PW = {"X-Admin-Password": "pw"}
 
 
-async def test_upload_needs_identity(settings, engine):
-    with pytest.raises(IdentityRequired):
-        await make(settings, engine).upload("", "a.wav", audio())
+class Speech:
+    def __init__(self):
+        self.calls = 0
+
+    async def transcribe(self, pcm, *, language=None):
+        self.calls += 1
+        words = [Segment(0, 0.5, "hello")]
+        return Transcript("hello", words, words, "en", 1.0)
+
+    async def identity(self):
+        return "fake"
+
+    async def ready(self):
+        return True
 
 
-async def test_upload_rejects_unreadable_audio(settings, engine):
-    with pytest.raises(AudioRejected):
-        await make(settings, engine).upload("ann", "a.wav", audio(bad=True))
+class Cleanup:
+    async def clean(self, text, options):
+        return f"{options.styling}: {text}"
+
+    async def ready(self):
+        return True
 
 
-async def test_upload_rejects_audio_over_the_duration_cap(settings, engine):
-    with pytest.raises(AudioRejected, match="longer"):
-        await make(settings, engine).upload("ann", "a.wav", audio(11.0))
+@pytest.fixture
+def speech():
+    return Speech()
 
 
-async def test_transcribe_then_cache_hit(settings, engine):
-    service = make(settings, engine)
-    stored, _ = await service.upload("ann", "a.wav", audio())
-    first = await service.transcribe("ann", stored.file_id, timestamps=False)
-    second = await service.transcribe("ann", stored.file_id, timestamps=True)
-    assert first.text == "hello world" and first.cached is False and first.segments is None
-    assert second.cached is True and [s.text for s in second.segments] == ["hello", "world"]
-    assert engine.transcribe_calls == 1
+@pytest.fixture
+def client(tmp_path, speech):
+    app = build_app(Settings(data_dir=tmp_path), scribe_factory=lambda: Scribe(speech, cleanup=Cleanup()))
+    with TestClient(app) as client:
+        yield client
 
 
-async def test_unknown_or_foreign_file_is_not_found(settings, engine):
-    service = make(settings, engine)
-    stored, _ = await service.upload("ann", "a.wav", audio())
-    with pytest.raises(FileNotFound):
-        await service.transcribe("bob", stored.file_id, timestamps=False)
-    with pytest.raises(FileNotFound):
-        await service.transcribe("ann", "0" * 32, timestamps=False)
+def test_transcribe_answers_once_and_then_from_the_cache(client, speech):
+    for _ in range(2):
+        reply = client.post("/api/transcribe", content=WAV, headers=USER)
+        assert reply.json() == {"text": "hello", "duration_s": 1.0, "model": "whisper"}
+    assert speech.calls == 1
+    assert client.get("/health").json() == {"ok": True, "ready": True}
 
 
-async def test_concurrent_identical_requests_transcribe_once(settings):
-    engine = FakeEngine(delay=0.05)
-    service = make(settings, engine)
-    stored, _ = await service.upload("ann", "a.wav", audio())
-    results = await asyncio.gather(*(service.transcribe("ann", stored.file_id, False) for _ in range(3)))
-    assert engine.transcribe_calls == 1 and {r.text for r in results} == {"hello world"}
+def test_cleanup_and_request_options(client):
+    reply = client.post("/api/transcribe?cleanup=true&styling=formal", content=WAV, headers=USER)
+    assert reply.json()["text"] == "formal: hello" and reply.json()["cleaned"] is True
+    post = lambda query: client.post("/api/transcribe?" + query, content=WAV, headers=USER)
+    assert post("cleanup=true&styling=loud").status_code == 422
+    assert post("model=moonshine").status_code == 422
+    assert post("model=whisper").status_code == 200
+    assert post("voice_gate=maybe").status_code == 422
+    asked = post("voice_gate=true").json()
+    assert asked["voice_gate"] is False  # no voice is enrolled
 
 
-async def test_engine_timeout_is_engine_failed(settings):
-    engine = FakeEngine(delay=5)
-    service = make(settings, engine)
-    stored, _ = await service.upload("ann", "a.wav", audio())
-    with pytest.raises(EngineFailed):
-        await service.transcribe("ann", stored.file_id, False)  # settings.timeout_s is 2
+def test_uploads_need_a_user_and_real_audio(client):
+    assert client.post("/api/files", content=WAV).status_code == 401
+    assert client.post("/api/files", content=b"nope", headers=USER).status_code == 400
+    assert client.post("/api/files", content=WAV, headers=USER).json()["duration_s"] == 1.0
 
 
-async def test_engine_failure_is_not_cached(settings):
-    engine = FakeEngine(fail=True)
-    service = make(settings, engine)
-    stored, _ = await service.upload("ann", "a.wav", audio())
-    with pytest.raises(EngineFailed):
-        await service.transcribe("ann", stored.file_id, False)
-    engine.fail = False
-    assert (await service.transcribe("ann", stored.file_id, False)).cached is False
+def test_partial_transcript(client):
+    reply = client.post("/api/transcribe-partial", content=WAV, headers=USER)
+    assert reply.json() == {"text": "hello", "duration_s": 1.0, "model": "whisper"}
 
 
-class FakeCleaner:
-    def __init__(self, connected=True, fail=False):
-        self.connected, self.fail, self.seen = connected, fail, []
+def test_admin_page_status_and_download(tmp_path, monkeypatch):
+    pulled = []
 
-    async def clean(self, text, cleanup):
-        self.seen.append((text, cleanup))
-        if self.fail:
-            raise EngineFailed("Cleanup failed.")
-        return "Hello, world."
+    async def download(self):
+        pulled.append(self._models_dir if hasattr(self, "_models_dir") else True)
 
-
-async def cleaned(settings, engine, cleaner, cleanup):
-    service = ScribeService(engine, AudioStore(settings.audio_dir, lambda: 86400, lambda: 10**9), settings, cleaner)
-    stored, _ = await service.upload("ann", "a.wav", audio())
-    return await service.transcribe("ann", stored.file_id, False, cleanup)
-
-
-async def test_cleanup_replaces_the_text_but_the_cache_keeps_the_raw_transcript(settings, engine):
-    from src.engine import Cleanup
-    cleaner = FakeCleaner()
-    result = await cleaned(settings, engine, cleaner, Cleanup("formal"))
-    assert (result.text, result.cleaned) == ("Hello, world.", True)
-    assert cleaner.seen == [("hello world", Cleanup("formal"))]
+    monkeypatch.setattr(Scribe, "download", download)
+    with TestClient(build_app(Settings(data_dir=tmp_path, admin_password="pw"))) as client:
+        assert client.get("/health").json() == {"ok": True, "ready": False}
+        assert client.get("/admin/").status_code == 200
+        assert client.get("/admin/icon.png").status_code == 200
+        items = {i["label"]: i["value"] for i in client.get("/admin/status", headers=PW).json()["items"]}
+        assert items["Speech to text"] == "built-in Whisper" and items["Built-in model"] == "not downloaded"
+        assert client.post("/admin/download").status_code == 401
+        assert client.post("/admin/download", headers=PW).json()["ok"] is True and pulled
+        keys = [s["key"] for s in client.get("/admin/settings", headers=PW).json()["settings"]]
+        assert "ollama_url" in keys and "model" not in keys and "engine" not in keys
+        assert client.post("/api/transcribe", content=WAV, headers=USER).status_code == 401  # no token
 
 
-async def test_no_cleanup_request_never_calls_the_cleaner(settings, engine):
-    cleaner = FakeCleaner()
-    result = await cleaned(settings, engine, cleaner, None)
-    assert (result.text, result.cleaned, cleaner.seen) == ("hello world", False, [])
+def test_tokens_are_required_to_start_off_loopback(tmp_path):
+    with pytest.raises(ValueError):
+        build_app(Settings(host="0.0.0.0", data_dir=tmp_path))
 
 
-@pytest.mark.parametrize("cleaner, note", [(FakeCleaner(connected=False), "no cleanup service"), (FakeCleaner(fail=True), "Cleanup failed")])
-async def test_cleanup_that_cannot_run_returns_the_raw_transcript_and_says_so(settings, engine, cleaner, note):
-    from src.engine import Cleanup
-    result = await cleaned(settings, engine, cleaner, Cleanup())
-    assert (result.text, result.cleaned) == ("hello world", False) and note in result.message
+async def test_saved_slots_swap_the_connectors(tmp_path):
+    backends = Backends(tmp_path / "backends.json")
+    selection = ScribeSelection(Settings(data_dir=tmp_path, ollama_url="http://ollama:1"), backends, None)
+    scribe, remote, _ = await selection.current()
+    assert isinstance(scribe._connector, WhisperConnector) and not remote
+    assert isinstance(scribe._cleanup, OllamaCleanup) and scribe._cleanup._url == "http://ollama:1"
+    assert (await selection.current())[0] is scribe  # one Scribe, so one shared inference slot
+    backends.set("speech", "http://router:2", "t", "")
+    backends.set("cleanup", "http://router:2", "t", "")
+    swapped, remote, _ = await selection.current()
+    assert isinstance(swapped._connector, HttpConnector) and isinstance(swapped._cleanup, HttpCleanup) and remote
+
+
+async def test_voice_files_are_read_from_the_data_folder(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr("scuti_scribe.service.backend.VoiceGate", lambda folder, threshold: seen.append(folder))
+    await ScribeSelection(Settings(data_dir=tmp_path), Backends(tmp_path / "b.json"), None).current()
+    assert seen == [tmp_path]  # VoiceGate adds voice/ itself
+
+
+def test_live_dictation_sends_partials_and_a_final(client, speech):
+    with client.websocket_connect("/api/stream", headers=USER) as ws:
+        for _ in range(3):  # more audio each pass, past the point where the agreed word is trimmed
+            ws.send_bytes(b"\x01\x00" * 16000)
+            assert ws.receive_json()["type"] == "partial"
+        ws.send_text('{"type": "stop"}')
+        final = ws.receive_json()
+    assert final["type"] == "final" and final["text"].startswith("hello") and speech.calls == 4
+
+
+@pytest.mark.parametrize("send", [
+    lambda ws: ws.send_text("nope"),
+    lambda ws: ws.send_bytes(b"\x01"),
+])
+def test_live_dictation_rejects_bad_input_without_details(client, send):
+    with client.websocket_connect("/api/stream", headers=USER) as ws:
+        send(ws)
+        assert ws.receive_json() == {"type": "error", "message": "Audio or quota limit reached. Try a shorter dictation."}
+
+
+def test_live_dictation_limits_and_releases_its_slot(client):
+    for _ in range(3):  # capacity is 2: a leaked slot would close the third with 1013
+        with client.websocket_connect("/api/stream", headers=USER) as ws:
+            ws.send_bytes(b"\0" * 70000)
+            assert ws.receive_json()["message"] == "Audio frame is too large."

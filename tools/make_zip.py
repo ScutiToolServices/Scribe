@@ -16,6 +16,25 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT_DIR = ROOT / "_zip_versions"
 
+# The files the release zip carries: the deployment bundle from the new package layout.
+DEPLOY_PATHS = [
+    "Dockerfile",
+    "docker-compose.yml",
+    ".env.example",
+    "VERSION",
+    "pyproject.toml",
+    "uv.lock",
+    "src/scuti_scribe",
+    "README.md",
+    "deployment.md",
+    "CHANGELOG.md",
+    "docs",
+]
+
+
+def in_deploy_paths(rel_path: str) -> bool:
+    return rel_path in DEPLOY_PATHS or any(rel_path.startswith(p + "/") for p in DEPLOY_PATHS)
+
 
 def get_included_files() -> list[str]:
     result = subprocess.run(
@@ -30,7 +49,10 @@ def get_included_files() -> list[str]:
     return [
         line
         for line in result.stdout.splitlines()
-        if line and not line.startswith("tools/") and not line.endswith(".zip")
+        if line
+        and in_deploy_paths(line)
+        and not line.startswith("tools/")
+        and not line.endswith(".zip")
     ]
 
 
