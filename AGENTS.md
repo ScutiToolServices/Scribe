@@ -7,7 +7,7 @@ registered in Citadel's Armory as the `scribe` extension).
 This file is the one instruction file for every coding agent; `CLAUDE.md` only imports it (`@AGENTS.md`). Edit this file, never `CLAUDE.md`.
 
 ## Commands (from this folder, managed by uv)
-- Install: `uv sync --extra builtin --extra service` (on this machine set `UV_CACHE_DIR=D:/User/.uv-cache`)
+- Install: `uv sync --extra builtin --extra service` (on this machine set `UV_CACHE_DIR=D:/.uv-cache`)
 - Test: `uv run --extra builtin --extra service pytest -q`
 - Run: `run.bat run`, or `uv run python -m scuti_scribe.service --dotenv`
 

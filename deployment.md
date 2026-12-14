@@ -3,6 +3,8 @@
 One service on port 29401. It runs the built-in Whisper model itself once you download it on the admin page, or uses a
 speech server you connect there.
 
+## Ways to run it
+
 | Path | Guide |
 |---|---|
 | Docker Desktop on this PC | [guide-docker-same-device.md](docs/guide-docker-same-device.md) |

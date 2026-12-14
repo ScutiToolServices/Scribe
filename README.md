@@ -57,11 +57,15 @@ scribe = Scribe(HttpConnector("http://127.0.0.1:29656", token="..."),
 Errors are `AudioRejected` and `EngineFailed`, both subclasses of `ScribeError`. Cleanup needs `s1-mini:f16` already
 imported into Ollama; it is never pulled.
 
-## Service
+## Run the service
 
 1. Copy `.env.example` to `.env` and set `SERVICE_ADMIN_PASSWORD`.
 2. `run.bat run` (or `uv sync --extra builtin --extra service`, then `uv run python -m scuti_scribe.service --dotenv`).
 3. Open `http://127.0.0.1:29401/admin/`, press **Download built-in model**, and make a token under **Access tokens**.
+
+## Admin page
+
+Sign in at `http://127.0.0.1:29401/admin/` with `SERVICE_ADMIN_PASSWORD`. It downloads the built-in model, makes access tokens, saves model connections, edits settings, shows usage and sends test requests. Every card is described in [the web UI guide](docs/guide-web-ui.md).
 
 ### Tools and routes
 
