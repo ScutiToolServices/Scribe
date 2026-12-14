@@ -8,7 +8,8 @@ Speech to text (English), built two ways from one repository:
 | Service | `scuti_scribe.service` | HTTP, WebSocket and MCP on port 29401, admin page, tokens, stored uploads, Docker |
 
 The built-in models are [Whisper base.en](https://github.com/ScutiModelLibraries/scuti_stt_whisper) on the CPU and, only
-when a transcript is to be cleaned, S1-mini through Ollama. Either can be swapped for LocalRouter or a compatible server.
+when a transcript is to be cleaned, S1-mini through Ollama. Either can be swapped for LocalRouter or a compatible server, or OpenAI; cleanup can
+also use Anthropic. OpenAI speech to text needs a model that returns word timings (`whisper-1`).
 
 Python 3.12 or newer, and `ffmpeg`.
 

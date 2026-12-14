@@ -17,7 +17,7 @@ This file is the one instruction file for every coding agent; `CLAUDE.md` only i
 - Admin page, tokens, live settings and saved connections come from `scuti_tool_common` (pinned commit in `pyproject.toml`). Never copy its files here; change them there and move the pin.
 - Model libraries, numpy and onnxruntime are optional extras: import them only inside functions.
 - Nothing downloads during a request. Weights go to `<state folder>/models/whisper` through the admin button.
-- Slots `speech` and `cleanup`: nothing saved means built-in (Whisper; S1-mini on Ollama); a saved address means the HTTP connector.
+- Slots `speech` and `cleanup`: nothing saved means built-in (Whisper; S1-mini on Ollama); a saved address means the HTTP connector, or the connector of its API (speech: OpenAI; cleanup: OpenAI, Anthropic).
 - One `Scribe` per connector configuration, so its inference slot is shared by files, previews and dictation.
 - Live dictation never commits the newest word of a pass (it may be half spoken). A slow pass must not stop audio being read.
 - Error messages hold no paths, addresses, tokens or exception text. Never read or print `.env`.

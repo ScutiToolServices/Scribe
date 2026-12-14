@@ -1,12 +1,14 @@
-"""Connectors: the built-in Whisper model and an OpenAI-compatible HTTP transcription service."""
+"""Connectors: the built-in Whisper model, a LocalRouter-style HTTP transcription service, and OpenAI."""
 
 from __future__ import annotations
 
 import asyncio
 import importlib.metadata
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Protocol
+from urllib.parse import quote
 
 import httpx
 
@@ -192,9 +194,15 @@ class HttpConnector:
             if own:
                 await http.aclose()
 
+    def _fields(self) -> dict:
+        return {"response_format": "verbose_json"}
+
+    def _parse(self, body: dict) -> Transcript:
+        return _parse_reply(body)
+
     async def transcribe(self, pcm: bytes, *, language: str | None = None) -> Transcript:
         wav = wrap_wav(pcm)
-        fields = {"response_format": "verbose_json"}
+        fields = self._fields()
         if language:
             fields["language"] = language
         own = self._client is None
@@ -219,7 +227,7 @@ class HttpConnector:
             if not isinstance(body, dict):
                 raise EngineFailed("The transcription service sent an unreadable reply.")
             try:
-                return _parse_reply(body)
+                return self._parse(body)
             except (ValueError, TypeError) as error:
                 raise EngineFailed("The transcription service sent an unreadable reply.") from error
         finally:
@@ -239,6 +247,57 @@ class HttpConnector:
             return True
         except EngineFailed:
             return False
+
+
+class OpenAIConnector(HttpConnector):
+    """Transcription by OpenAI. *model* must return word timings (``whisper-1`` does): live dictation needs them."""
+
+    def __init__(
+        self,
+        model: str,
+        token: str,
+        url: str = "",
+        *,
+        timeout_s: float = 110,
+        client: httpx.AsyncClient | None = None,
+    ) -> None:
+        super().__init__(url or "https://api.openai.com", token, timeout_s=timeout_s, client=client)
+        self._name = model
+
+    async def model(self) -> str:
+        """The configured model, checked with OpenAI at most every 30 s."""
+        if self._model is not None and time.monotonic() - self._model_at < _MODELS_TTL_S:
+            return self._model
+        own = self._client is None
+        http = self._client if self._client is not None else self._new_client()
+        try:
+            try:
+                reply = await http.get(
+                    f"{self._url}/v1/models/{quote(self._name, safe='')}",
+                    headers=self._headers(), follow_redirects=False,
+                )
+            except (httpx.HTTPError, httpx.InvalidURL) as error:
+                raise EngineFailed("The transcription service could not be reached.") from error
+            if not 200 <= reply.status_code < 300:
+                raise EngineFailed("The transcription model could not be read.")
+        finally:
+            if own:
+                await http.aclose()
+        self._model, self._model_at = self._name, time.monotonic()
+        return self._name
+
+    async def identity(self) -> str | None:
+        return f"http:{self._url}:{self._name}"
+
+    def _fields(self) -> dict:
+        return {"model": self._name, "response_format": "verbose_json",
+                "timestamp_granularities[]": ["word", "segment"]}
+
+    def _parse(self, body: dict) -> Transcript:
+        """OpenAI lists the words beside the segments rather than inside them."""
+        transcript = _parse_reply(body)
+        words = [_timed(word, "word") for word in body.get("words") or []]
+        return replace(transcript, words=words)
 
 
 def _parse_reply(body: dict) -> Transcript:

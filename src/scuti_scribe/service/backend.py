@@ -6,7 +6,9 @@ import asyncio
 from collections.abc import Callable
 from pathlib import Path
 
-from scuti_scribe import HttpCleanup, HttpConnector, OllamaCleanup, Scribe, VoiceGate
+from scuti_scribe import (
+    AnthropicCleanup, HttpCleanup, HttpConnector, OllamaCleanup, OpenAICleanup, OpenAIConnector, Scribe, VoiceGate,
+)
 from scuti_tool_common.admin import Backends, ProbeError
 
 from .config import Settings
@@ -14,6 +16,10 @@ from .config import Settings
 
 SPEECH_SLOT = "speech"
 CLEANUP_SLOT = "cleanup"
+SPEECH_APIS = ("localrouter", "openai")
+CLEANUP_APIS = ("localrouter", "openai", "anthropic")
+_CLEANERS = {"openai": OpenAICleanup, "anthropic": AnthropicCleanup}
+_DEFAULT = ("localrouter", "")
 _WHISPER_FILES = ("model.bin", "config.json", "tokenizer.json", "vocabulary.txt")
 
 
@@ -82,16 +88,19 @@ class ScribeSelection:
         except OSError:
             return (0, 0)
 
-    def _make_scribe(self, speech_remote, cleanup_remote, options) -> Scribe:
+    def _make_scribe(self, speech_remote, cleanup_remote, options, providers=(_DEFAULT, _DEFAULT)) -> Scribe:
         # Speech: built-in Whisper connector when no address is saved; the HTTP connector when one is.
+        (speech_api, speech_model), (cleanup_api, cleanup_model) = providers
         connector = None
         if speech_remote is not None:
             url, token = speech_remote
-            connector = HttpConnector(url, token=token, timeout_s=options[2])
-        # Cleanup: an OpenAI-compatible service at the saved address; Ollama at the configured URL when there is none.
+            connector = (OpenAIConnector(speech_model, token, url, timeout_s=options[2]) if speech_api == "openai"
+                         else HttpConnector(url, token=token, timeout_s=options[2]))
+        # Cleanup: a service at the saved address; Ollama at the configured URL when there is none.
         if cleanup_remote is not None:
             url, token = cleanup_remote
-            cleanup = HttpCleanup(url, token=token, timeout_s=options[2])
+            cleanup = (_CLEANERS[cleanup_api](cleanup_model, token, url, timeout_s=options[2])
+                       if cleanup_api in _CLEANERS else HttpCleanup(url, token=token, timeout_s=options[2]))
         else:
             cleanup = OllamaCleanup(self._settings.ollama_url or "http://127.0.0.1:11434")
         return Scribe(
@@ -114,9 +123,11 @@ class ScribeSelection:
         speech_remote = await self._backends.call(self._backends.get, SPEECH_SLOT)
         cleanup_remote = await self._backends.call(self._backends.get, CLEANUP_SLOT)
         options = await asyncio.to_thread(self._options)
-        config_key = (speech_remote, cleanup_remote, options)
+        providers = (await self._backends.call(self._backends.provider, SPEECH_SLOT),
+                     await self._backends.call(self._backends.provider, CLEANUP_SLOT))
+        config_key = (speech_remote, cleanup_remote, options, providers)
         if self._current_scribe is None or self._current_scribe[0] != config_key:
-            scribe = await asyncio.to_thread(self._make_scribe, speech_remote, cleanup_remote, options)
+            scribe = await asyncio.to_thread(self._make_scribe, speech_remote, cleanup_remote, options, providers)
             self._current_scribe = (config_key, scribe)
         return self._current_scribe[1], speech_remote is not None, "whisper"
 

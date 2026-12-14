@@ -1,8 +1,8 @@
 """scuti_scribe: speech to text as a library and, in another task, the service on top of it."""
 
 from .audio import decode, wrap_wav
-from .cleanup import CleanupOptions, CleanupConnector, HttpCleanup, OllamaCleanup
-from .connectors import SpeechConnector, WhisperConnector, HttpConnector, download
+from .cleanup import AnthropicCleanup, CleanupOptions, CleanupConnector, HttpCleanup, OllamaCleanup, OpenAICleanup
+from .connectors import SpeechConnector, WhisperConnector, HttpConnector, OpenAIConnector, download
 from .core import Scribe
 from .errors import ScribeError, AudioRejected, EngineFailed
 from .live import LiveSession
@@ -16,7 +16,7 @@ __all__ = [
     "HttpConnector",
     "CleanupConnector",
     "OllamaCleanup",
-    "HttpCleanup",
+    "HttpCleanup", "OpenAICleanup", "AnthropicCleanup", "OpenAIConnector",
     "CleanupOptions",
     "Segment",
     "Transcript",
