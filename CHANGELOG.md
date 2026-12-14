@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.0
+
+- Speech to text can also use OpenAI, and cleanup OpenAI or Anthropic: choose the API and a model name on the Model connections page.
+
 ## 2.0.1
 
 - The Docker image no longer holds uv's download cache, so it is smaller.

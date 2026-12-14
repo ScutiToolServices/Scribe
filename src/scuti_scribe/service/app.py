@@ -26,7 +26,7 @@ from scuti_tool_common.tokens import TokenStore
 from scuti_scribe import CleanupOptions, Scribe
 from scuti_scribe.errors import AudioRejected, EngineFailed, ScribeError
 
-from .backend import SPEECH_SLOT, CLEANUP_SLOT, probe_cleanup, probe_speech, ScribeSelection
+from .backend import SPEECH_SLOT, CLEANUP_SLOT, SPEECH_APIS, CLEANUP_APIS, probe_cleanup, probe_speech, ScribeSelection
 from .config import Settings
 from .contract import SegmentOut, TranscribeResult
 from .errors import FileNotFound, IdentityRequired, QuotaExceeded
@@ -265,11 +265,12 @@ def build_app(
             playground=PLAYGROUND,
             slots=[
                 Slot(SPEECH_SLOT, "Speech to text",
-                     "Empty runs the built-in Whisper model. Or a LocalRouter (or compatible) address.",
-                     probe_speech, "http://127.0.0.1:29656"),
+                     "Empty runs the built-in Whisper model. Or a LocalRouter (or compatible) or OpenAI "
+                     "(a model with word timings, such as whisper-1).",
+                     probe_speech, "http://127.0.0.1:29656", apis=SPEECH_APIS),
                 Slot(CLEANUP_SLOT, "Transcript cleanup",
-                     "Empty cleans with S1-mini on Ollama (see the Ollama address setting). Or a LocalRouter address.",
-                     probe_cleanup, "http://127.0.0.1:29656"),
+                     "Empty cleans with S1-mini on Ollama (see the Ollama address setting). Or a LocalRouter, OpenAI or Anthropic.",
+                     probe_cleanup, "http://127.0.0.1:29656", apis=CLEANUP_APIS),
             ],
             download=download_builtin,
             config=config,

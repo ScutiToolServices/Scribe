@@ -20,7 +20,7 @@ Use the tabs below the service name to open each admin page. The URL hash links 
 
 Two slots. **Speech to text**: nothing saved runs the built-in Whisper model. **Transcript cleanup**: nothing saved
 cleans with S1-mini on the Ollama in the settings. To use another model, choose a saved connection or **Another
-address**, enter the address and token of LocalRouter or a compatible server, then **Test connection** and **Save**.
+address**, choose the API (OpenAI and Anthropic need a model name and may leave the address blank), enter the address and token, then **Test connection** and **Save**.
 Changes apply to the next call. Credentials are stored in the state folder and never returned.
 
 **Download built-in model** (under service details) fetches the Whisper weights once; no request downloads them.
