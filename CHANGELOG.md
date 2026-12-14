@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.1
+
+- The Docker image no longer holds uv's download cache, so it is smaller.
+
 ## 2.0.0
 
 ### Package and service
