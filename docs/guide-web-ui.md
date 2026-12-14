@@ -35,7 +35,7 @@ Saved settings override environment defaults. **Reset** removes an option's save
 
 ## Connections
 
-**Connections** lists the addresses other services can use: the address you opened the page with, the same PC (`127.0.0.1`), another Docker container on the same network, and a Docker container calling this PC (`host.docker.internal`), then every endpoint with its method and a **Copy** button. Calls need a token from **Access tokens** in `X-Internal-Token`; HTTP routes also need `X-Requester-Username`.
+**Connections** lists the addresses other services can use: the address you opened the page with, the same PC (`127.0.0.1`), and a Docker container calling this PC (`host.docker.internal`), then every endpoint with its method and a **Copy** button. Calls need a token from **Access tokens** in `X-Internal-Token`; HTTP routes also need `X-Requester-Username`.
 
 ## Try it: send a real request
 

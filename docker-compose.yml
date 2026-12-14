@@ -1,5 +1,5 @@
 # Scribe speech-to-text MCP server.
-# Start:  docker compose up -d --build        (armory reaches it at http://scribe:29401/mcp)
+# Start:  docker compose up -d --build        (armory reaches it at http://host.docker.internal:29401/mcp)
 # Needs a .env next to this file with SERVICE_ADMIN_PASSWORD; create the callers' tokens on /admin/. See .env.example.
 
 name: scribe
@@ -28,14 +28,6 @@ services:
       interval: 15s
       timeout: 5s
       start_period: 30s
-    networks: [citadel]
 
 volumes:
   scribe_data:
-
-networks:
-  # Join the Citadel stack's network so armory/ember_api can reach http://scribe:29401. Start the Citadel stack first:
-  # it creates this network.
-  citadel:
-    name: citadel_core
-    external: true

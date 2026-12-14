@@ -6,7 +6,6 @@ Run Scribe on a separate always-on machine (default `lex@scutiserver1.local`, fo
 
 - Docker with Compose v2.
 - Internet access on the server for the one-time model download (or a speech server to connect to).
-- The external `citadel_core` network, so Armory and ember_api can reach Scribe.
 - ssh access (root over ssh is refused; use the normal user).
 
 ## 1. Publish the code (from your PC)
