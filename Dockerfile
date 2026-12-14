@@ -14,13 +14,13 @@ RUN set -e; \
   EXTRA_ARGS="--extra service"; \
   [ "$BUILTIN" = "1" ] && EXTRA_ARGS="$EXTRA_ARGS --extra builtin"; \
   [ "$VOICE" = "1" ] && EXTRA_ARGS="$EXTRA_ARGS --extra voice"; \
-  uv sync --frozen --no-dev --no-install-project $EXTRA_ARGS
+  uv sync --frozen --no-dev --no-cache --no-install-project $EXTRA_ARGS
 COPY src ./src
 RUN set -e; \
   EXTRA_ARGS="--extra service"; \
   [ "$BUILTIN" = "1" ] && EXTRA_ARGS="$EXTRA_ARGS --extra builtin"; \
   [ "$VOICE" = "1" ] && EXTRA_ARGS="$EXTRA_ARGS --extra voice"; \
-  uv sync --frozen --no-dev --no-editable $EXTRA_ARGS
+  uv sync --frozen --no-dev --no-cache --no-editable $EXTRA_ARGS
 
 EXPOSE 29401
 # No weights in the image: the admin page's Download button puts the built-in Whisper model into /data.
