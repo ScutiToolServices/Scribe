@@ -1,6 +1,6 @@
 # Scribe speech-to-text MCP server.
 # Start:  docker compose up -d --build        (armory reaches it at http://host.docker.internal:29401/mcp)
-# Needs a .env next to this file with SERVICE_ADMIN_PASSWORD; create the callers' tokens on /admin/. See .env.example.
+# First run: open /admin/ and set the admin password with the setup code printed in the startup log.
 
 name: scribe
 
@@ -15,7 +15,6 @@ services:
       - "host.docker.internal:host-gateway"  # reaches services published on the host
     restart: unless-stopped
     environment:
-      SERVICE_ADMIN_PASSWORD: ${SERVICE_ADMIN_PASSWORD:?set SERVICE_ADMIN_PASSWORD in .env (it unlocks the token page)}
       SERVICE_DATA_DIR: /data
       SERVICE_PORT: 29401
       SERVICE_OLLAMA_URL: ${SERVICE_OLLAMA_URL:-http://host.docker.internal:11434}

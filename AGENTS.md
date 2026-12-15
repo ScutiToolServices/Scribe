@@ -22,6 +22,6 @@ This file is the one instruction file for every coding agent; `CLAUDE.md` only i
 - Live dictation never commits the newest word of a pass (it may be half spoken). A slow pass must not stop audio being read.
 - Error messages hold no paths, addresses, tokens or exception text. Never read or print `.env`.
 - Blocking IO runs through `asyncio.to_thread`; ffmpeg is an asyncio subprocess, bounded and killable.
-- With `SERVICE_ADMIN_PASSWORD` set, callers need their own token; without it an exposed bind refuses to start.
+- The admin password is set on first run with a setup code from the log (`admin.db`, hashed). `/api` and `/mcp` answer 403 before that, then need a caller token. `run.bat` resets a lost password.
 - Behaviour changes update `README.md`, `deployment.md`, `docs/`, `.env.example`, this file and `CHANGELOG.md` together.
 - Commit with `214214011+scutiii2@users.noreply.github.com`. Publish with `python tools/publish_live.py` only when asked.

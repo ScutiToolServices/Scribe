@@ -1,6 +1,6 @@
 # Scribe: the admin web UI
 
-With the service's admin password configured, open `http://127.0.0.1:29401/admin/` and sign in to manage status, model backends and settings. Public request authentication remains separate from that admin password.
+Open `http://127.0.0.1:29401/admin/`. On first run, enter the setup code from the startup log and choose an admin password; afterwards sign in with it to manage status, model backends and settings. Public request authentication remains separate from that admin password.
 
 ## Navigation
 
@@ -31,7 +31,7 @@ Saved settings override environment defaults. **Reset** removes an option's save
 
 ## Access tokens
 
-**Access tokens** makes one token per caller (Armory, another service). Enter a name, optionally a calls-per-minute limit and an expiry in days, and press **Create token**. The token is shown once: copy it into the caller's configuration (for Armory, the extension's `X-Internal-Token` header). **Revoke** cuts a caller off at once. Tokens are stored as hashes in `tokens.json` beside `settings.json`. With no token, every call to `/mcp` and `/api/*` is refused; `/health` and `/admin` need none.
+**Access tokens** makes one token per caller (Armory, another service). Enter a name, optionally a calls-per-minute limit and an expiry in days, and press **Create token**. The token is shown once: copy it into the caller's configuration (for Armory, the extension's `X-Internal-Token` header). **Revoke** cuts a caller off at once. Tokens are stored as hashes in `tokens.json` beside `settings.json`. The admin page uses the admin password, not a caller token.
 
 ## Connections
 
@@ -40,12 +40,12 @@ Saved settings override environment defaults. **Reset** removes an option's save
 ## Try it: send a real request
 
 1. Sign in to `/admin/` and open **Playground**.
-2. Paste a service token into the token field. This is the public client token, not the admin password. Use a token made on **Access tokens** and supply a requester username; do not use a model-connection token.
+2. The token field is already filled with a temporary caller token made for this admin session, and the requester username has a default. To test another caller, replace the token with one made on **Access tokens**. Never use the admin password or a model-connection token.
 3. Choose an operation, complete its labeled fields and send it. Requests go to this service's public route, with the same token scope, rate/admission limits and cache as a separate client.
 4. Read the HTTP status, elapsed time and response. NDJSON/SSE text appears while it arrives; JSON is formatted. HTTP errors, including 401, 422, 429 and 503, keep their response body visible. Use **Cancel** to abort an active request.
 5. Copy the curl equivalent to repeat the request elsewhere. The token is always a placeholder; fill it locally. For an upload, provide the indicated input file. Multi-step operations show their follow-up request too.
 
-The pasted public token is held only in memory. The playground does not persist it in browser storage, put it in a URL, log it or include it in curl. Sign out or reset the panel to clear it. The existing admin sign-in is separate. A playground run consumes normal service quotas and can generate retained files where the public API normally does so; cancelling the browser fetch does not promise to undo work already accepted by a backend.
+The public token is held only in memory. The playground does not persist it in browser storage, put it in a URL, log it or include it in curl. Sign out or reset the panel to clear it. The existing admin sign-in is separate. A playground run consumes normal service quotas and can generate retained files where the public API normally does so; cancelling the browser fetch does not promise to undo work already accepted by a backend.
 
 The browser caps uploads at **10 MiB**, displayed text at **256 KiB**, and binary audio/image responses at **32 MiB**. Server limits still apply and may be lower. Media uses bounded Blob URLs, revoked when replaced or cleared. Text is rendered as text, never executed as HTML. Audio players become available after the bounded audio download finishes. No new environment setting is needed.
 

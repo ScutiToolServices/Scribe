@@ -59,13 +59,13 @@ imported into Ollama; it is never pulled.
 
 ## Run the service
 
-1. Copy `.env.example` to `.env` and set `SERVICE_ADMIN_PASSWORD`.
+1. Nothing to configure: `.env` is optional and holds no password.
 2. `run.bat run` (or `uv sync --extra builtin --extra service`, then `uv run python -m scuti_scribe.service --dotenv`).
-3. Open `http://127.0.0.1:29401/admin/`, press **Download built-in model**, and make a token under **Access tokens**.
+3. Open `http://127.0.0.1:29401/admin/`, enter the setup code from the startup log, choose an admin password, press **Download built-in model**, and make a token under **Access tokens**.
 
 ## Admin page
 
-Sign in at `http://127.0.0.1:29401/admin/` with `SERVICE_ADMIN_PASSWORD`. It downloads the built-in model, makes access tokens, saves model connections, edits settings, shows usage and sends test requests. Every card is described in [the web UI guide](docs/guide-web-ui.md).
+Sign in at `http://127.0.0.1:29401/admin/` with the password you chose at first run. It downloads the built-in model, makes access tokens, saves model connections, edits settings, shows usage and sends test requests. Every card is described in [the web UI guide](docs/guide-web-ui.md).
 
 ### Tools and routes
 
@@ -85,7 +85,6 @@ Sign in at `http://127.0.0.1:29401/admin/` with `SERVICE_ADMIN_PASSWORD`. It dow
 | Variable | Default | Purpose |
 |---|---|---|
 | `SERVICE_HOST` / `SERVICE_PORT` | `127.0.0.1` / `29401` | Listen address. |
-| `SERVICE_ADMIN_PASSWORD` | empty | Unlocks `/admin/` and turns token checks on. Required off loopback. |
 | `SERVICE_DATA_DIR` | `.data` in the working folder | Settings, tokens, weights, uploads and voice files. |
 | `SERVICE_OLLAMA_URL` | empty (`http://127.0.0.1:11434`) | Ollama used for cleanup. |
 | `SERVICE_MAX_SECONDS` / `SERVICE_TIMEOUT_S` | `150` / `110` | Longest audio; transcription time limit. |

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -18,6 +19,7 @@ from starlette.websockets import WebSocket
 from starlette.routing import WebSocketRoute
 
 from scuti_tool_common.admin import Backends, Slot, Usage, register, mount_admin
+from scuti_tool_common.admin_auth import AdminAuth
 from scuti_tool_common.identity import owner_from_context
 from scuti_tool_common.middleware import TokenMiddleware
 from scuti_tool_common.runtime import Config
@@ -78,13 +80,10 @@ def build_app(
     config: Config | None = None,
 ) -> Starlette:
     """Build the service. A zero-argument factory can supply a Scribe for this app instance."""
-    if settings.exposed_without_auth:
-        raise ValueError("Scribe refuses to start: an exposed bind requires SERVICE_ADMIN_PASSWORD.")
-    if not settings.admin_password.strip():
-        config = None
-    elif config is None:
+    if config is None:
         config = make_config(settings)
     base, settings = settings, live_settings(settings, config)
+    auth = AdminAuth(base.state_dir)
     backends = Backends(base.state_dir / "backends.json")
     tokens = TokenStore(base.state_dir / "tokens.json", "scribe_")
     usage = Usage()
@@ -252,43 +251,42 @@ def build_app(
         scribe = await selection.builtin()
         await scribe.download()
 
-    if config is not None:
-        register(
-            mcp,
-            connect=CONNECT,
-            service="Scribe",
-            admin_password=base.admin_password,
-            usage=usage,
-            backends=backends,
-            tokens=tokens,
-            status=status,
-            playground=PLAYGROUND,
-            slots=[
-                Slot(SPEECH_SLOT, "Speech to text",
-                     "Empty runs the built-in Whisper model. Or a LocalRouter (or compatible) or OpenAI "
-                     "(a model with word timings, such as whisper-1).",
-                     probe_speech, "http://127.0.0.1:29656", apis=SPEECH_APIS),
-                Slot(CLEANUP_SLOT, "Transcript cleanup",
-                     "Empty cleans with S1-mini on Ollama (see the Ollama address setting). Or a LocalRouter, OpenAI or Anthropic.",
-                     probe_cleanup, "http://127.0.0.1:29656", apis=CLEANUP_APIS),
-            ],
-            download=download_builtin,
-            config=config,
-        )
+    register(
+        mcp,
+        connect=CONNECT,
+        service="Scribe",
+        auth=auth,
+        usage=usage,
+        backends=backends,
+        tokens=tokens,
+        status=status,
+        playground=PLAYGROUND,
+        slots=[
+            Slot(SPEECH_SLOT, "Speech to text",
+                 "Empty runs the built-in Whisper model. Or a LocalRouter (or compatible) or OpenAI "
+                 "(a model with word timings, such as whisper-1).",
+                 probe_speech, "http://127.0.0.1:29656", apis=SPEECH_APIS),
+            Slot(CLEANUP_SLOT, "Transcript cleanup",
+                 "Empty cleans with S1-mini on Ollama (see the Ollama address setting). Or a LocalRouter, OpenAI or Anthropic.",
+                 probe_cleanup, "http://127.0.0.1:29656", apis=CLEANUP_APIS),
+        ],
+        download=download_builtin,
+        config=config,
+    )
 
     app = mcp.streamable_http_app()
     session_lifespan = app.router.lifespan_context
 
     @asynccontextmanager
     async def lifespan(application: Starlette):
+        await auth.log_setup_code(logging.getLogger(__name__))
         await selection.initialize()
         await asyncio.to_thread(store.sweep)
         async with session_lifespan(application) as state:
             yield state
 
     app.router.lifespan_context = lifespan
-    if config is not None:
-        mount_admin(app, override_dir=ICONS_DIR)
+    mount_admin(app, override_dir=ICONS_DIR)
     app.router.routes.append(WebSocketRoute("/api/stream", stream))
-    app.add_middleware(TokenMiddleware, tokens=tokens if base.admin_password.strip() else None)
+    app.add_middleware(TokenMiddleware, tokens=tokens, auth=auth)
     return app

@@ -6,6 +6,7 @@ cd /d "%~dp0"
 if /i "%~1"=="run" goto run
 if /i "%~1"=="deploy" goto deploy
 if /i "%~1"=="zip" goto zip
+if /i "%~1"=="reset" goto reset
 
 :menu
 echo.
@@ -14,10 +15,12 @@ echo.
 echo   1  Run the service
 echo   2  Deploy ^(publish to live, push .env, release^)
 echo   3  Build the release ZIP
+echo   4  Reset the admin password
 echo   Q  Quit
 echo.
-choice /c 123Q /n /m "What do you want to do? "
-if errorlevel 4 exit /b 0
+choice /c 1234Q /n /m "What do you want to do? "
+if errorlevel 5 exit /b 0
+if errorlevel 4 goto reset
 if errorlevel 3 goto zip
 if errorlevel 2 goto deploy
 goto run
@@ -142,6 +145,18 @@ set "SHOWCMD=%~2"
 echo   !SHOWCMD!
 if not "%~3"=="" echo   %~3
 echo ----------------------------
+exit /b 0
+
+:reset
+echo   1  The local service ^(.data^)
+echo   2  The Docker service
+choice /c 12 /n /m "Which one? "
+if errorlevel 2 (
+    docker compose exec scribe python -m scuti_scribe.service.reset_password
+) else (
+    uv run --no-sync python -m scuti_scribe.service.reset_password --dotenv
+)
+pause
 exit /b 0
 
 rem ---- ZIP: build _zip_versions\Scribe-<VERSION>.zip, select it in Explorer, and open GitHub's new-release page for that tag

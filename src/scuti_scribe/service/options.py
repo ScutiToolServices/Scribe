@@ -57,9 +57,9 @@ def schema(base: Settings) -> list[Setting]:
     ]
 
 
-def make_config(base: Settings) -> Config | None:
-    """None, so nothing is changeable at run time, unless SERVICE_ADMIN_PASSWORD is set."""
-    return Config(base.state_dir / "settings.json", schema(base)) if base.admin_password else None
+def make_config(base: Settings) -> Config:
+    """Runtime settings are always editable; the admin page is always on."""
+    return Config(base.state_dir / "settings.json", schema(base))
 
 
 def live(base: Settings, config: Config | None):

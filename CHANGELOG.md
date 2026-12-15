@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Breaking:** `SERVICE_ADMIN_PASSWORD` is no longer read. On the first start, open `/admin/`, enter the setup code from the log and choose a password. `/api` and `/mcp` answer 403 until then, and always need a caller token. Existing tokens and settings are kept.
+- `run.bat` can reset a lost admin password.
+## 3.0.0 - 2026-12-15
+
+- Set the first admin password at `/admin/` with the one-time code from the startup log. Remove the old `SERVICE_ADMIN_PASSWORD` override; the service no longer reads it. The password hash stays in `admin.db` beside the caller token store.
+- `/api` and `/mcp` block requests until setup is complete. After setup, callers need a token in `X-Internal-Token`, even on loopback. `/health` stays open.
+- Choose **Reset the admin password** in `run.bat` or run the `reset-password` command to print a new setup code. Existing caller tokens, settings, connections and stored files are kept.
+- Live dictation WebSocket clients also need a caller token.
+
 ## 2.1.0
 
 - Speech to text can also use OpenAI, and cleanup OpenAI or Anthropic: choose the API and a model name on the Model connections page.

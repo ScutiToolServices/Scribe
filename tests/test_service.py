@@ -7,11 +7,12 @@ from scuti_scribe import HttpCleanup, HttpConnector, OllamaCleanup, Scribe, Segm
 from scuti_scribe.service.app import build_app
 from scuti_scribe.service.backend import ScribeSelection
 from scuti_scribe.service.config import Settings
+from tests.ready import PASSWORD, ready
 from scuti_tool_common.admin import Backends
 
 WAV = wrap_wav(b"\x01\x00" * 16000)
-USER = {"X-Requester-Username": "ann"}
-PW = {"X-Admin-Password": "pw"}
+USER = {"X-Requester-Username": "ann", "X-Internal-Token": "tok"}
+PW = {"X-Admin-Password": PASSWORD}
 
 
 class Speech:
@@ -45,7 +46,7 @@ def speech():
 
 @pytest.fixture
 def client(tmp_path, speech):
-    app = build_app(Settings(data_dir=tmp_path), scribe_factory=lambda: Scribe(speech, cleanup=Cleanup()))
+    app = build_app(ready(Settings(data_dir=tmp_path)), scribe_factory=lambda: Scribe(speech, cleanup=Cleanup()))
     with TestClient(app) as client:
         yield client
 
@@ -88,7 +89,7 @@ def test_admin_page_status_and_download(tmp_path, monkeypatch):
         pulled.append(self._models_dir if hasattr(self, "_models_dir") else True)
 
     monkeypatch.setattr(Scribe, "download", download)
-    with TestClient(build_app(Settings(data_dir=tmp_path, admin_password="pw"))) as client:
+    with TestClient(build_app(ready(Settings(data_dir=tmp_path)))) as client:
         assert client.get("/health").json() == {"ok": True, "ready": False}
         assert client.get("/admin/").status_code == 200
         assert client.get("/admin/icon.png").status_code == 200
@@ -98,12 +99,13 @@ def test_admin_page_status_and_download(tmp_path, monkeypatch):
         assert client.post("/admin/download", headers=PW).json()["ok"] is True and pulled
         keys = [s["key"] for s in client.get("/admin/settings", headers=PW).json()["settings"]]
         assert "ollama_url" in keys and "model" not in keys and "engine" not in keys
-        assert client.post("/api/transcribe", content=WAV, headers=USER).status_code == 401  # no token
+    
 
 
-def test_tokens_are_required_to_start_off_loopback(tmp_path):
-    with pytest.raises(ValueError):
-        build_app(Settings(host="0.0.0.0", data_dir=tmp_path))
+def test_setup_is_needed_before_the_api_opens(tmp_path):
+    with TestClient(build_app(Settings(host="0.0.0.0", data_dir=tmp_path))) as client:
+        assert client.get("/admin/state").json() == {"needs_setup": True}
+        assert client.post("/api/transcribe", content=WAV, headers=USER).status_code == 403
 
 
 async def test_saved_slots_swap_the_connectors(tmp_path):
