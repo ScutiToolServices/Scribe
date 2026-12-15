@@ -1,9 +1,5 @@
 # Changelog
 
-## Unreleased
-
-- **Breaking:** `SERVICE_ADMIN_PASSWORD` is no longer read. On the first start, open `/admin/`, enter the setup code from the log and choose a password. `/api` and `/mcp` answer 403 until then, and always need a caller token. Existing tokens and settings are kept.
-- `run.bat` can reset a lost admin password.
 ## 3.0.0 - 2026-12-15
 
 - Set the first admin password at `/admin/` with the one-time code from the startup log. Remove the old `SERVICE_ADMIN_PASSWORD` override; the service no longer reads it. The password hash stays in `admin.db` beside the caller token store.

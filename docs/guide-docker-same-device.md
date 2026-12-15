@@ -39,4 +39,3 @@ token under **Model connections**.
 | The transcript comes back uncleaned | Ollama is not reachable or has no `s1-mini:f16`. |
 | 403 on `/api` or `/mcp` | Complete [admin setup](guide-web-ui.md#admin-setup) first. |
 | 401 | No token in `X-Internal-Token`, or a wrong or revoked one. |
-| Every call answers 403 | First-run setup is not done. Open `/admin/`, enter the setup code from the startup log and choose an admin password. |

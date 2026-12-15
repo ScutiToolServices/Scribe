@@ -65,7 +65,7 @@ imported into Ollama; it is never pulled.
 
 ## Admin page
 
-Sign in at `http://127.0.0.1:29401/admin/` with the password you chose at first run. It downloads the built-in model, makes access tokens, saves model connections, edits settings, shows usage and sends test requests. Every card is described in [the web UI guide](docs/guide-web-ui.md).
+Sign in at `http://127.0.0.1:29401/admin/` with the password you chose at first run. It downloads the built-in model, makes access tokens, saves model connections, edits settings, shows usage and sends test requests. See the [web UI guide](docs/guide-web-ui.md) for each card and [admin setup](docs/guide-web-ui.md#admin-setup) for `reset-password`.
 
 ### Tools and routes
 
