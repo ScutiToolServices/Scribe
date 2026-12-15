@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.1.0 - 2026-12-15
+
+- `SERVICE_INTERNAL_TOKEN_FILE`: a program sharing that file, such as Citadel, can call the service without a token made on the admin page. Admin setup still comes first.
+
 ## 3.0.0 - 2026-12-15
 
 - Set the first admin password at `/admin/` with the one-time code from the startup log. Remove the old `SERVICE_ADMIN_PASSWORD` override; the service no longer reads it. The password hash stays in `admin.db` beside the caller token store.
