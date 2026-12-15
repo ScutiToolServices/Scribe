@@ -9,9 +9,6 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 
-LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
-
-
 @dataclass(frozen=True)
 class Settings:
     host: str = "127.0.0.1"
@@ -35,8 +32,6 @@ class Settings:
     voice_gate_threshold: float = 0.4
     # Address of an Ollama (or compatible) cleanup service; empty = OllamaCleanup at http://127.0.0.1:11434.
     ollama_url: str = ""
-    # Unlocks /admin/ (settings page). Empty = the page is off and settings stay as the environment set them.
-    admin_password: str = ""
 
     @property
     def state_dir(self) -> Path:
@@ -54,12 +49,6 @@ class Settings:
     @property
     def staging_dir(self) -> Path:
         return self.data_dir / "staging"
-
-    @property
-    def exposed_without_auth(self) -> bool:
-        """Listening beyond loopback with no admin password means no tokens, so anything that can reach the port
-        could call every tool."""
-        return not self.admin_password.strip() and self.host not in LOOPBACK_HOSTS
 
 
 def _from_environment() -> Settings:
@@ -82,7 +71,6 @@ def _from_environment() -> Settings:
         voice_gate=env("SERVICE_VOICE_GATE", "").strip().lower() in ("1", "true", "yes", "on"),
         voice_gate_threshold=float(env("SERVICE_VOICE_GATE_THRESHOLD", "0.4")),
         ollama_url=env("SERVICE_OLLAMA_URL", ""),
-        admin_password=env("SERVICE_ADMIN_PASSWORD", ""),
     )
 
 

@@ -8,8 +8,8 @@ One process on `127.0.0.1:29401`.
 
 ## Start
 
-Copy `.env.example` to `.env`, set `SERVICE_ADMIN_PASSWORD`, then double-click `run.bat` and choose **Run** (or run
-`run.bat run`). By hand:
+`.env` is optional. Double-click `run.bat` and choose **Run**, then open `http://127.0.0.1:29401/admin/` and enter the
+setup code from the console. By hand:
 
 ```bash
 uv sync --extra builtin --extra service
@@ -20,7 +20,7 @@ uv run python -m scuti_scribe.service --dotenv
 
 ## Check
 
-Open `http://127.0.0.1:29401/admin/`, press **Download built-in model**, then:
+Complete [admin setup](guide-web-ui.md#admin-setup), then press **Download built-in model**, then:
 
 ```bash
 curl http://127.0.0.1:29401/health
