@@ -1082,7 +1082,7 @@ requires-dist = [{ name = "httpx", specifier = ">=0.27" }]
 
 [[package]]
 name = "scuti-scribe"
-version = "3.0.0"
+version = "3.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },
@@ -1124,7 +1124,7 @@ requires-dist = [
     { name = "scuti-ollama", marker = "extra == 'builtin'", url = "https://github.com/ScutiModelLibraries/scuti_ollama/archive/07ced71aeb3f3ba8d603f0f46a9627654dfbc7eb.tar.gz" },
     { name = "scuti-stc-s1mini", marker = "extra == 'builtin'", url = "https://github.com/ScutiModelLibraries/scuti_stc_s1mini/archive/3724082b61c44a05a98ae9b9fd77972babfe0110.tar.gz" },
     { name = "scuti-stt-whisper", marker = "extra == 'builtin'", url = "https://github.com/ScutiModelLibraries/scuti_stt_whisper/archive/8c656ac90ebc7bfda84953d1280dedca4628cc0a.tar.gz" },
-    { name = "scuti-tool-common", marker = "extra == 'service'", url = "https://github.com/ScutiToolServices/ToolCommon/archive/82e3f071cad04c194e7910553090bcf6b6a53ae4.tar.gz" },
+    { name = "scuti-tool-common", marker = "extra == 'service'", url = "https://github.com/ScutiToolServices/ToolCommon/archive/f6699db8c43ebc1d14715418288cad792b5b1f7e.tar.gz" },
     { name = "uvicorn", marker = "extra == 'service'", specifier = "==0.49.0" },
     { name = "websockets", marker = "extra == 'service'", specifier = ">=13.0" },
 ]
@@ -1165,14 +1165,14 @@ requires-dist = [
 [[package]]
 name = "scuti-tool-common"
 version = "0.1.0"
-source = { url = "https://github.com/ScutiToolServices/ToolCommon/archive/82e3f071cad04c194e7910553090bcf6b6a53ae4.tar.gz" }
+source = { url = "https://github.com/ScutiToolServices/ToolCommon/archive/f6699db8c43ebc1d14715418288cad792b5b1f7e.tar.gz" }
 dependencies = [
     { name = "httpx" },
     { name = "mcp" },
     { name = "pydantic" },
     { name = "python-dotenv" },
 ]
-sdist = { hash = "sha256:19b3d3ced809425c5073584db2f6e0c5fb710cd832697bcc9e5e89367ffafd7f" }
+sdist = { hash = "sha256:484ed2a4ee8b5e6a35fdb0623477bdf70977d9a995ef130609aeea856961f014" }
 
 [package.metadata]
 requires-dist = [

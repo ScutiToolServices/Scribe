@@ -80,6 +80,8 @@ Sign in at `http://127.0.0.1:29401/admin/` with the password you chose at first 
 
 `/mcp` and `/api/*` need a token in `X-Internal-Token`; HTTP and WebSocket routes also need `X-Requester-Username`.
 
+A program that shares a volume with the container can use one shared token instead: set `SERVICE_INTERNAL_TOKEN_FILE` to a path. The service writes a random token there on first start and accepts it in `X-Internal-Token` after admin setup, with no rate limit. It is not listed on the admin page. Citadel uses this.
+
 ### Settings
 
 | Variable | Default | Purpose |

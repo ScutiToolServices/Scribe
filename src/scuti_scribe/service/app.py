@@ -21,6 +21,7 @@ from starlette.routing import WebSocketRoute
 from scuti_tool_common.admin import Backends, Slot, Usage, register, mount_admin
 from scuti_tool_common.admin_auth import AdminAuth
 from scuti_tool_common.identity import owner_from_context
+from scuti_tool_common.internal_token import load_internal_token
 from scuti_tool_common.middleware import TokenMiddleware
 from scuti_tool_common.runtime import Config
 from scuti_tool_common.tokens import TokenStore
@@ -288,5 +289,5 @@ def build_app(
     app.router.lifespan_context = lifespan
     mount_admin(app, override_dir=ICONS_DIR)
     app.router.routes.append(WebSocketRoute("/api/stream", stream))
-    app.add_middleware(TokenMiddleware, tokens=tokens, auth=auth)
+    app.add_middleware(TokenMiddleware, tokens=tokens, auth=auth, internal_token=load_internal_token())
     return app
